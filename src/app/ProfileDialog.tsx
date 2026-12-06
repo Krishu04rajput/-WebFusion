@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { guestMemoryOptions, validateProfile, type Profile } from '../core/profiles'
+import { diskSizes, guestMemoryOptions, validateProfile, type Profile } from '../core/profiles'
 import type { IsoMetadata } from '../media/iso'
 
 interface Props {
@@ -28,11 +28,12 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
   return <dialog className="modal" ref={dialog} onCancel={onClose}>
     <form onSubmit={save}>
       <h3>{existing ? 'Edit machine configuration' : 'Create machine profile'}</h3>
-      <p>Set the guest memory and attach a BIOS-bootable ISO.</p>
+      <p>Configure guest memory, installation media, and local storage.</p>
       <div className="field"><label htmlFor="machine-name">Machine name</label><input id="machine-name" required maxLength={40} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></div>
       <div className="field"><label htmlFor="guest-os">Operating system</label><select id="guest-os" value={draft.os} onChange={event => setDraft({ ...draft, os: event.target.value as Profile['os'] })}><option>FreeDOS</option><option>Other 32-bit x86</option></select></div>
       <div className="field"><label htmlFor="guest-memory">Memory</label><select id="guest-memory" value={draft.ram} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })}>{guestMemoryOptions.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
       <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
+      <div className="field"><label htmlFor="virtual-disk">Virtual hard disk</label><select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={draft.diskMiB ?? 0} onChange={event => setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })}><option value={0}>No virtual disk</option>{diskSizes.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
       <input type="file" accept=".iso" ref={picker} onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''

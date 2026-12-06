@@ -1,6 +1,12 @@
 import type { Profile } from '../core/profiles'
 import type { IsoImage, IsoMetadata } from '../media/iso'
 
+interface DiskRecord {
+  id: string
+  image: Blob
+  revision: number
+}
+
 export class Library {
   private connection?: Promise<IDBDatabase>
 
@@ -8,10 +14,14 @@ export class Library {
 
   private open() {
     this.connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(this.name, 1)
-      request.onupgradeneeded = () => {
-        for (const store of ['profiles', 'media', 'files']) request.result.createObjectStore(store, { keyPath: 'id' })
+      const request = indexedDB.open(this.name, 2)
+      request.onupgradeneeded = event => {
+        if (event.oldVersion < 1) {
+          for (const store of ['profiles', 'media', 'files']) request.result.createObjectStore(store, { keyPath: 'id' })
+        }
+        request.result.createObjectStore('disks', { keyPath: 'id' })
       }
+      request.onblocked = () => reject(new Error('Close other WEBCORE tabs to upgrade local storage.'))
       request.onsuccess = () => {
         request.result.onversionchange = () => {
           request.result.close()
@@ -72,7 +82,51 @@ export class Library {
   }
 
   removeProfile(id: string) {
-    return this.write(['profiles'], tx => { tx.objectStore('profiles').delete(id) })
+    return this.write(['profiles', 'disks'], tx => {
+      tx.objectStore('profiles').delete(id)
+      tx.objectStore('disks').delete(id)
+    })
+  }
+
+  async openDisk(profile: Profile) {
+    if (!profile.diskMiB) return
+    const size = profile.diskMiB * 1024 * 1024
+    const stored = await this.read<DiskRecord | undefined>('disks', profile.id)
+    if (stored && stored.image.size !== size) throw new Error('The saved disk size does not match this machine.')
+    const image = stored ? await stored.image.arrayBuffer() : new ArrayBuffer(size)
+    let revision = stored?.revision ?? 0
+    return {
+      image,
+      checkpoint: async () => {
+        let conflict = false
+        try {
+          await this.write(['disks', 'profiles'], tx => {
+            const disks = tx.objectStore('disks')
+            const owner = tx.objectStore('profiles').get(profile.id)
+            owner.onsuccess = () => {
+              if (owner.result?.diskMiB !== profile.diskMiB) {
+                conflict = true
+                tx.abort()
+                return
+              }
+              const previous = disks.get(profile.id)
+              previous.onsuccess = () => {
+                if ((previous.result?.revision ?? 0) !== revision) {
+                  conflict = true
+                  tx.abort()
+                  return
+                }
+                disks.put({ id: profile.id, image: new Blob([image]), revision: revision + 1 })
+              }
+            }
+          })
+          revision++
+        } catch (error) {
+          if (conflict) throw new Error('Another tab changed this virtual disk or its profile. The saved disk was preserved.', { cause: error })
+          throw error
+        }
+      },
+    }
   }
 
   saveIso({ file, ...metadata }: IsoImage) {

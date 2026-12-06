@@ -1,6 +1,10 @@
-export interface BootOptions {
+export interface BootMedia {
+  media?: File
+  disk?: { image: ArrayBuffer; checkpoint(): Promise<void> }
+}
+
+export interface BootOptions extends BootMedia {
   memoryMiB: number
-  media: File
   display: HTMLElement
   signal: AbortSignal
   status: (message: string) => void

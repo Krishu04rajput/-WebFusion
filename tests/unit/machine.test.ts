@@ -4,7 +4,7 @@ import type { Engine } from '../../src/emulator/engine'
 
 const profile = { id: 'vm', name: 'FreeDOS', os: 'FreeDOS' as const, ram: 32, isoId: 'iso' }
 const display = {} as HTMLElement
-const load = () => Promise.resolve(new File([], 'boot.iso'))
+const load = () => Promise.resolve({ media: new File([], 'boot.iso') })
 
 test('initialization failure is reported as an error', async () => {
   const engine: Engine = { boot: async () => { throw new Error('Firmware unavailable') } }

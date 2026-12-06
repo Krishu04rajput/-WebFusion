@@ -11,3 +11,9 @@ Manual verification on a physical device should include entering a DOS command, 
 - Firefox could launch after relocating its XDG directories, but its browser context crashed before navigation in the cloud environment.
 - Playwright WebKit was blocked by missing host libraries. Safari and physical mobile devices remain unverified. GitHub CI is configured to install the browser dependencies and run all three Playwright projects.
 - The guest keyboard was verified from command output. Guest mouse behavior requires a mouse-capable guest test.
+
+## V0.2 disk coverage
+
+The disk integration test uses FreeDOS FDISK, FORMAT and SYS from the official LiveCD to create a bootable IDE disk. It writes a text file from the guest, stops to commit the disk, detaches the ISO, reloads WEBCORE and checks the file from the installed shell. The test exercises the bootable base system with no additional package installation.
+
+Storage unit tests cover migration of a V0.1 database, checkpoint reopen, rejection of stale writes, and deletion of the owning profile and disk.

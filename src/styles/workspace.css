@@ -79,3 +79,5 @@ dialog::backdrop{background:#000a}
 .guest-output{width:max-content;min-width:100%;touch-action:none}
 .display:fullscreen{padding:16px}
 @media(max-width:620px){aside>div:has(>nav){display:contents}aside{display:flex;flex-wrap:wrap;flex-direction:row}aside nav{max-width:100%}.wordmark{width:100%}.display{min-height:180px}}
+
+.disk-heading{margin-top:24px;margin-bottom:0}

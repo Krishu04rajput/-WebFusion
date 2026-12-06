@@ -1,4 +1,4 @@
-# WEBCORE V0.1
+# WEBCORE V0.2
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -34,6 +34,12 @@ GitHub Actions checks types, lint, unit tests, the static build, and Playwright.
 
 ## Scope
 
-FreeDOS is the first target. The BIOS catalog check cannot identify guest architecture or confirm that a particular OS can boot. The release runs one active guest per workspace and persists profiles and ISO images in IndexedDB. Guest hard disks, installation persistence and snapshots are later milestones. Physical keyboard and pointer capabilities depend on the device.
+FreeDOS is the first target. The BIOS catalog check cannot identify guest architecture or confirm that a particular OS can boot. The release runs one active guest per workspace and persists profiles and ISO images in IndexedDB. Guest hard disks are limited to 64–256 MiB. Snapshots are a later milestone. Physical keyboard and pointer capabilities depend on the device.
 
 See [architecture](docs/ARCHITECTURE.md), [compatibility](docs/COMPATIBILITY.md), [testing](docs/TESTING.md), and [roadmap](docs/ROADMAP.md).
+
+## Install FreeDOS to a persistent disk
+
+Select a virtual hard disk when creating or editing a profile, and attach the FreeDOS LiveCD. Boot the installer and install to the IDE disk. After the installer finishes, stop the machine and wait for **Stopped**. Edit the profile, detach the ISO, then start the machine again. WEBCORE boots from the virtual hard disk when there is no attached ISO.
+
+Pause or stop before closing the tab to checkpoint guest disk writes. Disk sizes are fixed once configured. Browser storage belongs to the current origin.

@@ -87,18 +87,20 @@ export function Workspace() {
     setPage('Console')
   }
   const start = (profile: Profile) => {
-    if (!profile.isoId) {
+    if (!profile.isoId && !profile.diskMiB) {
       setEditing(profile)
-      setNotice('Attach an ISO in machine configuration, then start the machine.')
+      setNotice('Attach boot media or a virtual disk in machine configuration.')
       return
     }
     openConsole(profile.id)
     setScale(1)
     perform(() => machine.start(profile, async () => {
+      const disk = await library.openDisk(profile)
+      if (!profile.isoId) return { disk }
       const stored = await library.file(profile.isoId)
       const iso = media.find(item => item.id === profile.isoId)
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
-      return new File([stored.file], iso.name)
+      return { media: new File([stored.file], iso.name), disk }
     }, display.current!))
   }
 
@@ -112,7 +114,7 @@ export function Workspace() {
         {current && session.phase === 'Running' && <button className="inline-btn" onClick={() => perform(() => machine.reset())}>Reset</button>}
         <button className="inline-btn" disabled={current} onClick={() => setEditing(profile)}>Edit</button>
         <button className="inline-btn" disabled={current || writing} onClick={() => {
-          if (window.confirm(`Delete machine profile “${profile.name}”?`)) perform(async () => { await library.removeProfile(profile.id); await refresh() })
+          if (window.confirm(`Delete “${profile.name}” and its virtual disk?`)) perform(async () => { await library.removeProfile(profile.id); await refresh() })
         }}>Delete</button>
       </>}
     </div>
@@ -164,7 +166,7 @@ export function Workspace() {
       </>}
       {page === 'Virtual machines' && <div className="table-scroll">
         <table className="table"><thead><tr>{['Name', 'Operating system', 'Memory', 'Disk', 'State', 'Actions'].map(label => <th key={label} scope="col">{label.toUpperCase()}</th>)}</tr></thead>
-          <tbody>{profiles.map(profile => <tr key={profile.id}><td>{profile.name}</td><td>{profile.os}</td><td>{profile.ram} MiB</td><td>—</td><td>{status(profile)}</td><td>{machineControls(profile)}</td></tr>)}</tbody>
+          <tbody>{profiles.map(profile => <tr key={profile.id}><td>{profile.name}</td><td>{profile.os}</td><td>{profile.ram} MiB</td><td>{profile.diskMiB ? `${profile.diskMiB} MiB` : '—'}</td><td>{status(profile)}</td><td>{machineControls(profile)}</td></tr>)}</tbody>
         </table>
         {!profiles.length && <div className="empty">No machine profiles yet.</div>}
       </div>}
@@ -184,7 +186,10 @@ export function Workspace() {
           setStorage(await storageStatus())
           setNotice(granted ? 'Persistent storage granted.' : 'The browser declined persistent storage.')
         })}>Request persistence</button>}</div>
-        <div className="setting-row"><div><strong>Virtual hard disks</strong><small>Guest installation and disk persistence are scheduled for V0.2.</small></div><span className="tag">UNAVAILABLE</span></div>
+        <div className="section-head disk-heading"><h2>Virtual hard disks</h2></div>
+        {profiles.filter(profile => profile.diskMiB).map(profile => <div className="setting-row" key={profile.id}><div><strong>{profile.name}</strong><small>Local IDE disk</small></div><span>{profile.diskMiB} MiB</span></div>)}
+        {!profiles.some(profile => profile.diskMiB) && <div className="empty">Add a disk in machine configuration.</div>}
+        <p className="plain-note">Pause or stop the machine to save disk writes before closing this tab.</p>
       </>}
       {page === 'Performance' && <>
         <div className="setting-row"><div><strong>CPU execution</strong><small>v86 WebAssembly runs on the browser UI thread in this release.</small></div><span className="tag">{session.phase.toUpperCase()}</span></div>
@@ -220,7 +225,7 @@ export function Workspace() {
         <div className="display-wrap" hidden={!visibleGuest}><div ref={display} className="display" tabIndex={0} aria-label="Guest display" onClick={() => display.current?.focus()} onFocus={() => machine.input(session.phase === 'Running')} onBlur={() => machine.input(false)} /></div>
         {visibleGuest && <p className="plain-note">Focus the guest display to send keys. Press Esc to release pointer capture.</p>}
       </section>
-      <footer>WEBCORE · V0.1 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.2 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

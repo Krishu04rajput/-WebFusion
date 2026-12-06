@@ -1,4 +1,4 @@
-import type { Engine, Guest } from '../emulator/engine'
+import type { BootMedia, Engine, Guest } from '../emulator/engine'
 import type { Profile } from './profiles'
 
 export interface Session {
@@ -29,23 +29,23 @@ export class Machine {
     for (const listener of this.listeners) listener()
   }
 
-  start(profile: Profile, load: () => Promise<File>, display: HTMLElement) {
+  start(profile: Profile, load: () => Promise<BootMedia>, display: HTMLElement) {
     if (this.starting || this.guest || this.busy) throw new Error('Stop the current guest before starting another.')
     const abort = this.abort = new AbortController()
     const identity = { id: profile.id, ram: profile.ram }
     this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
     const startup = async () => {
       try {
-        const media = await load()
+        const devices = await load()
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
-          memoryMiB: profile.ram, media, display, signal: abort.signal,
+          memoryMiB: profile.ram, ...devices, display, signal: abort.signal,
           status: detail => this.update({ ...identity, phase: 'Starting', detail }),
         })
         abort.signal.throwIfAborted()
         await this.guest.run()
         abort.signal.throwIfAborted()
-        this.update({ ...identity, phase: 'Running', detail: 'CPU executing · BIOS boot from CD-ROM' })
+        this.update({ ...identity, phase: 'Running', detail: devices.media ? 'CPU executing · CD-ROM first' : 'CPU executing · hard disk first' })
       } catch (error) {
         const guest = this.guest
         this.guest = undefined
@@ -71,11 +71,11 @@ export class Machine {
     try {
       await this.starting
       await this.guest?.destroy()
+      this.guest = undefined
       this.update({ phase: 'Stopped', detail: 'No active guest' })
     } catch (error) {
-      this.update({ phase: 'Error', detail: error instanceof Error ? error.message : String(error) })
+      this.update({ ...this.session, phase: this.guest ? 'Paused' : 'Error', detail: error instanceof Error ? error.message : String(error) })
     } finally {
-      this.guest = undefined
       this.busy = false
     }
   }
@@ -88,6 +88,8 @@ export class Machine {
       if (paused) await this.guest.run()
       else await this.guest.pause()
       this.update({ ...this.session, phase: paused ? 'Running' : 'Paused', detail: paused ? 'CPU executing' : 'CPU paused' })
+    } catch (error) {
+      this.update({ ...this.session, phase: 'Paused', detail: error instanceof Error ? error.message : String(error) })
     } finally {
       this.busy = false
     }
@@ -96,7 +98,7 @@ export class Machine {
   reset() {
     if (this.busy || this.session.phase !== 'Running') return
     this.guest?.reset()
-    this.update({ ...this.session, detail: 'Reboot requested · booting from CD-ROM' })
+    this.update({ ...this.session, detail: 'Reboot requested · BIOS boot order' })
   }
 
   input(enabled: boolean) { this.guest?.input(enabled) }

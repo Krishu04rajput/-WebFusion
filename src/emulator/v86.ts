@@ -10,7 +10,7 @@ async function download(url: string, signal: AbortSignal) {
 }
 
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, media, display, signal, status }) {
+  async boot({ memoryMiB, media, disk, display, signal, status }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
     const root = `${import.meta.env.BASE_URL}emulator/`
@@ -66,10 +66,11 @@ export const v86Engine: Engine = {
             bios: { buffer: bios },
             vga_bios: { buffer: vgaBios },
             // v86 supports File in buffer_from_object, but omits it from its browser typings.
-            cdrom: { buffer: media, async: true } as unknown as V86Image,
+            cdrom: media ? { buffer: media, async: true } as unknown as V86Image : undefined,
+            hda: disk ? { buffer: disk.image } : undefined,
             memory_size: memoryMiB * 1024 * 1024,
             vga_memory_size: 4 * 1024 * 1024,
-            boot_order: 0x213, // CD-ROM, floppy, hard disk
+            boot_order: media ? 0x213 : 0x132, // CD-first with installer, hard disk first otherwise
             screen: { container: screen },
             disable_speaker: true,
             autostart: false,
@@ -94,11 +95,31 @@ export const v86Engine: Engine = {
       runtime.keyboard_set_enabled(false)
       runtime.mouse_set_enabled(false)
       display.replaceChildren(screen)
+      let dirty = false
+      const confirmPendingWrites = (event: BeforeUnloadEvent) => {
+        event.preventDefault()
+        event.returnValue = true
+      }
+      runtime.add_listener('ide-write-end', () => {
+        if (disk && !dirty) {
+          dirty = true
+          window.addEventListener('beforeunload', confirmPendingWrites)
+        }
+      })
+      const pauseAndSave = async () => {
+        await runtime.stop()
+        if (dirty && disk) {
+          await disk.checkpoint()
+          dirty = false
+          window.removeEventListener('beforeunload', confirmPendingWrites)
+        }
+      }
       return {
         run: () => runtime.run(),
-        pause: () => runtime.stop(),
+        pause: pauseAndSave,
         reset: () => runtime.restart(),
         destroy: async () => {
+          await pauseAndSave()
           if (document.pointerLockElement === display) document.exitPointerLock()
           try { await runtime.destroy() } finally { screen.remove() }
         },

@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test'
+
+test('installs FreeDOS system files and reopens the bootable disk with guest data', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New machine' }).click()
+  await page.getByLabel('Machine name').fill('Persistent FreeDOS')
+  await page.getByLabel('Virtual hard disk').selectOption('128')
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles('tests/fixtures/FD14LIVE.iso')
+  await expect(page.getByLabel('Boot media').locator('option:checked')).toHaveText('FD14LIVE.iso', { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  const display = page.getByLabel('Guest display')
+
+  const live = async () => {
+    await expect(display).toContainText('Use FreeDOS 1.4 in Live Environment mode', { timeout: 45_000 })
+    await display.focus()
+    await page.keyboard.press('Enter')
+    await expect(display).toContainText(/D:\\>/, { timeout: 45_000 })
+  }
+  const command = async (line: string) => {
+    for (const character of line) {
+      if (character === ':') await page.keyboard.press('Shift+Semicolon')
+      else if (character === '>') await page.keyboard.press('Shift+Period')
+      else await page.keyboard.type(character, { delay: 35 })
+    }
+    await page.keyboard.press('Enter')
+  }
+
+  await live()
+  await command('fdisk /auto')
+  await expect(display).toContainText(/fdisk \/auto[\s\S]*D:\\>/i)
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await live()
+  await command('format c: /u /y')
+  await expect(display).toContainText('Proceed with Format')
+  await command('yes')
+  await expect(display).toContainText(/Format complete/i, { timeout: 90_000 })
+  await command('sys c:')
+  await expect(display).toContainText(/System transferred/i)
+  await command('echo webcore saved this > c:\\persist.txt')
+  await expect(display).toContainText(/persist\.txt[\s\S]*D:\\>/i)
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByLabel('Machine console').getByRole('status')).toContainText('Stopped', { timeout: 25_000 })
+  await page.getByRole('button', { name: 'Virtual machines', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Boot media').selectOption('')
+  await page.getByRole('button', { name: 'Save configuration' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(display).toContainText('Enter new date', { timeout: 45_000 })
+  await display.focus()
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText('Enter new time')
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText(/C:\\>/, { timeout: 45_000 })
+  await display.focus()
+  await command('type persist.txt')
+  await expect(display).toContainText('webcore saved this')
+})
