@@ -81,3 +81,5 @@ dialog::backdrop{background:#000a}
 @media(max-width:620px){aside>div:has(>nav){display:contents}aside{display:flex;flex-wrap:wrap;flex-direction:row}aside nav{max-width:100%}.wordmark{width:100%}.display{min-height:180px}}
 
 .disk-heading{margin-top:24px;margin-bottom:0}
+
+.runtime-history{margin-top:18px}.runtime-history summary{cursor:pointer}.runtime-history ol{margin:8px 0 0;padding-left:22px}

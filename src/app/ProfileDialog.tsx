@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { diskSizes, guestMemoryOptions, validateProfile, type Profile } from '../core/profiles'
+import { bootOrderLabels, diskSizes, guestMemoryOptions, validateProfile, type BootOrder, type Profile } from '../core/profiles'
 import type { IsoMetadata } from '../media/iso'
 
 interface Props {
@@ -34,6 +34,13 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       <div className="field"><label htmlFor="guest-memory">Memory</label><select id="guest-memory" value={draft.ram} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })}>{guestMemoryOptions.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
       <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
       <div className="field"><label htmlFor="virtual-disk">Virtual hard disk</label><select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={draft.diskMiB ?? 0} onChange={event => setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })}><option value={0}>No virtual disk</option>{diskSizes.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
+      <div className="field">
+        <label htmlFor="boot-order">Boot order</label>
+        <select id="boot-order" value={draft.bootOrder ?? 'auto'} onChange={event => setDraft({ ...draft, bootOrder: event.target.value as BootOrder })}>
+          {Object.entries(bootOrderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <p>Automatic prefers an attached ISO. The BIOS can try the other device if the first cannot boot.</p>
+      </div>
       <input type="file" accept=".iso" ref={picker} onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''

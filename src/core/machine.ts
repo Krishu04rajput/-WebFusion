@@ -1,15 +1,16 @@
 import type { BootMedia, Engine, Guest } from '../emulator/engine'
-import type { Profile } from './profiles'
+import { bootOrderLabels, type Profile } from './profiles'
 
 export interface Session {
   id?: string
   ram?: number
   phase: 'Stopped' | 'Starting' | 'Running' | 'Paused' | 'Stopping' | 'Error'
   detail: string
+  activity: ReadonlyArray<{ time: number; phase: Session['phase']; detail: string }>
 }
 
 export class Machine {
-  private session: Session = { phase: 'Stopped', detail: 'No active guest' }
+  private session: Session = { phase: 'Stopped', detail: 'No active guest', activity: [] }
   private listeners = new Set<() => void>()
   private abort?: AbortController
   private guest?: Guest
@@ -24,8 +25,10 @@ export class Machine {
     return () => { this.listeners.delete(listener) }
   }
 
-  private update(session: Session) {
-    this.session = session
+  private update(session: Omit<Session, 'activity'>) {
+    const activity = this.session.id === session.id ? this.session.activity : []
+    const entry = { time: Date.now(), phase: session.phase, detail: session.detail }
+    this.session = { ...session, activity: [...activity.slice(-11), entry] }
     for (const listener of this.listeners) listener()
   }
 
@@ -37,15 +40,17 @@ export class Machine {
     const startup = async () => {
       try {
         const devices = await load()
+        const preferred = profile.bootOrder ?? 'auto'
+        const firstBootDevice = preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
-          memoryMiB: profile.ram, ...devices, display, signal: abort.signal,
+          memoryMiB: profile.ram, firstBootDevice, ...devices, display, signal: abort.signal,
           status: detail => this.update({ ...identity, phase: 'Starting', detail }),
         })
         abort.signal.throwIfAborted()
         await this.guest.run()
         abort.signal.throwIfAborted()
-        this.update({ ...identity, phase: 'Running', detail: devices.media ? 'CPU executing · CD-ROM first' : 'CPU executing · hard disk first' })
+        this.update({ ...identity, phase: 'Running', detail: `CPU executing · ${bootOrderLabels[firstBootDevice]}` })
       } catch (error) {
         const guest = this.guest
         this.guest = undefined
@@ -72,7 +77,7 @@ export class Machine {
       await this.starting
       await this.guest?.destroy()
       this.guest = undefined
-      this.update({ phase: 'Stopped', detail: 'No active guest' })
+      this.update({ ...this.session, phase: 'Stopped', detail: 'Guest stopped' })
     } catch (error) {
       this.update({ ...this.session, phase: this.guest ? 'Paused' : 'Error', detail: error instanceof Error ? error.message : String(error) })
     } finally {

@@ -1,4 +1,4 @@
-# WEBCORE V0.2
+# WEBCORE V0.3
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -43,3 +43,9 @@ See [architecture](docs/ARCHITECTURE.md), [compatibility](docs/COMPATIBILITY.md)
 Select a virtual hard disk when creating or editing a profile, and attach the FreeDOS LiveCD. Boot the installer and install to the IDE disk. After the installer finishes, stop the machine and wait for **Stopped**. Edit the profile, detach the ISO, then start the machine again. WEBCORE boots from the virtual hard disk when there is no attached ISO.
 
 Pause or stop before closing the tab to checkpoint guest disk writes. Disk sizes are fixed once configured. Browser storage belongs to the current origin.
+
+## Manage machines
+
+Use **Edit** to configure memory, ISO association, and boot order. Automatic mode prefers an attached ISO. Choose **Hard disk first** to boot an installed disk while keeping the ISO attached. The guest BIOS can try the other device if it cannot boot the first.
+
+Stop a machine before choosing **Duplicate**. The copy inherits its boot order, ISO association, memory allocation, and last saved virtual disk. Its disk can be changed or deleted independently. Open **Runtime activity** in the console to review recent events from the current browser session.

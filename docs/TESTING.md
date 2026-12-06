@@ -17,3 +17,7 @@ Manual verification on a physical device should include entering a DOS command, 
 The disk integration test uses FreeDOS FDISK, FORMAT and SYS from the official LiveCD to create a bootable IDE disk. It writes a text file from the guest, stops to commit the disk, detaches the ISO, reloads WEBCORE and checks the file from the installed shell. The test exercises the bootable base system with no additional package installation.
 
 Storage unit tests cover migration of a V0.1 database, checkpoint reopen, rejection of stale writes, and deletion of the owning profile and disk.
+
+## V0.3 machine management coverage
+
+The Chromium disk workflow duplicates an installed machine, attaches the installer ISO to the copy and selects **Hard disk first**. It checks that the copy boots the installed shell, reads the saved file, and records the configured boot priority in console activity. A storage unit test writes to a duplicate, deletes the original, and reopens the copy to verify separate disk ownership.

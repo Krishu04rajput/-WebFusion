@@ -2,6 +2,14 @@ export const guestMemoryOptions = [16, 32, 64, 128, 256] as const
 
 export const diskSizes = [64, 128, 256] as const
 
+export const bootOrderLabels = {
+  auto: 'Automatic',
+  cdrom: 'CD-ROM first',
+  disk: 'Hard disk first',
+} as const
+
+export type BootOrder = keyof typeof bootOrderLabels
+
 export interface Profile {
   id: string
   name: string
@@ -9,6 +17,7 @@ export interface Profile {
   ram: number
   isoId: string
   diskMiB?: number
+  bootOrder?: BootOrder
 }
 
 export function validateProfile(profile: Profile): Profile {
@@ -17,5 +26,6 @@ export function validateProfile(profile: Profile): Profile {
   if (!guestMemoryOptions.some(size => size === profile.ram)) throw new Error('Choose a supported memory allocation.')
   if (profile.os !== 'FreeDOS' && profile.os !== 'Other 32-bit x86') throw new Error('Choose a supported x86 profile.')
   if (profile.diskMiB !== undefined && !diskSizes.some(size => size === profile.diskMiB)) throw new Error('Choose a supported disk size.')
+  if (profile.bootOrder !== undefined && !Object.hasOwn(bootOrderLabels, profile.bootOrder)) throw new Error('Choose a supported boot order.')
   return { ...profile, name }
 }

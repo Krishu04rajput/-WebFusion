@@ -81,6 +81,44 @@ export class Library {
     })
   }
 
+  async duplicateProfile(sourceId: string, id: string): Promise<Profile> {
+    let copy: Profile | undefined
+    let problem: string | undefined
+    try {
+      await this.write(['profiles', 'disks'], tx => {
+        const profiles = tx.objectStore('profiles')
+        const disks = tx.objectStore('disks')
+        const source = profiles.get(sourceId)
+        source.onsuccess = () => {
+          const profile: Profile | undefined = source.result
+          if (!profile) {
+            problem = 'The original machine no longer exists.'
+            tx.abort()
+            return
+          }
+          const duplicate = { ...profile, id, name: `${profile.name.slice(0, 33).trimEnd()} (copy)` }
+          const disk = disks.get(sourceId)
+          disk.onsuccess = () => {
+            const record: DiskRecord | undefined = disk.result
+            if (record && record.image.size !== (profile.diskMiB ?? 0) * 1024 * 1024) {
+              problem = 'The original disk size does not match its profile.'
+              tx.abort()
+              return
+            }
+            profiles.add(duplicate)
+            if (record) disks.add({ id, image: record.image, revision: 1 })
+            copy = duplicate
+          }
+        }
+      })
+    } catch (cause) {
+      if (problem) throw new Error(problem, { cause })
+      throw cause
+    }
+    if (!copy) throw new Error('The machine copy could not be saved.')
+    return copy
+  }
+
   removeProfile(id: string) {
     return this.write(['profiles', 'disks'], tx => {
       tx.objectStore('profiles').delete(id)

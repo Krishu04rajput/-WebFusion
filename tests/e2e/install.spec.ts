@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('installs FreeDOS system files and reopens the bootable disk with guest data', async ({ page }) => {
+test('reopens and duplicates an installed FreeDOS disk, then boots the copy before its attached ISO', async ({ page }) => {
   test.setTimeout(240_000)
   await page.goto('/')
   await page.getByRole('button', { name: 'New machine' }).click()
@@ -58,4 +58,28 @@ test('installs FreeDOS system files and reopens the bootable disk with guest dat
   await display.focus()
   await command('type persist.txt')
   await expect(display).toContainText('webcore saved this')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByLabel('Machine console').getByRole('status')).toContainText('Stopped')
+
+  await page.getByRole('button', { name: 'Virtual machines', exact: true }).click()
+  const original = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Persistent FreeDOS', exact: true }) })
+  await original.getByRole('button', { name: 'Duplicate' }).click()
+  const copy = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Persistent FreeDOS (copy)', exact: true }) })
+  await copy.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Boot media').selectOption({ label: 'FD14LIVE.iso' })
+  await page.getByLabel('Boot order').selectOption('disk')
+  await page.getByRole('button', { name: 'Save configuration' }).click()
+  await expect(copy).toContainText('Hard disk first')
+  await expect(original).toContainText('Automatic')
+  await copy.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(display).toContainText('Enter new date', { timeout: 45_000 })
+  await display.focus()
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText('Enter new time')
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText(/C:\\>/)
+  await command('type persist.txt')
+  await expect(display).toContainText('webcore saved this')
+  await page.getByText('Runtime activity', { exact: true }).click()
+  await expect(page.locator('.runtime-history')).toContainText('CPU executing · Hard disk first')
 })

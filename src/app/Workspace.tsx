@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Machine } from '../core/machine'
-import type { Profile } from '../core/profiles'
+import { bootOrderLabels, type Profile } from '../core/profiles'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
 import type { IsoMetadata } from '../media/iso'
@@ -113,6 +113,16 @@ export function Workspace() {
         {current && ['Running', 'Paused'].includes(session.phase) && <button className="inline-btn" onClick={() => perform(() => machine.togglePause())}>{session.phase === 'Paused' ? 'Resume' : 'Pause'}</button>}
         {current && session.phase === 'Running' && <button className="inline-btn" onClick={() => perform(() => machine.reset())}>Reset</button>}
         <button className="inline-btn" disabled={current} onClick={() => setEditing(profile)}>Edit</button>
+        <button className="inline-btn" disabled={current || writing} onClick={() => perform(async () => {
+          setWriting(true)
+          try {
+            const copy = await library.duplicateProfile(profile.id, crypto.randomUUID())
+            await refresh()
+            setNotice(`Created “${copy.name}” from the saved machine.`)
+          } finally {
+            setWriting(false)
+          }
+        })}>Duplicate</button>
         <button className="inline-btn" disabled={current || writing} onClick={() => {
           if (window.confirm(`Delete “${profile.name}” and its virtual disk?`)) perform(async () => { await library.removeProfile(profile.id); await refresh() })
         }}>Delete</button>
@@ -165,8 +175,8 @@ export function Workspace() {
         </div>
       </>}
       {page === 'Virtual machines' && <div className="table-scroll">
-        <table className="table"><thead><tr>{['Name', 'Operating system', 'Memory', 'Disk', 'State', 'Actions'].map(label => <th key={label} scope="col">{label.toUpperCase()}</th>)}</tr></thead>
-          <tbody>{profiles.map(profile => <tr key={profile.id}><td>{profile.name}</td><td>{profile.os}</td><td>{profile.ram} MiB</td><td>{profile.diskMiB ? `${profile.diskMiB} MiB` : '—'}</td><td>{status(profile)}</td><td>{machineControls(profile)}</td></tr>)}</tbody>
+        <table className="table"><thead><tr>{['Name', 'Operating system', 'Memory', 'Disk', 'Boot order', 'State', 'Actions'].map(label => <th key={label} scope="col">{label.toUpperCase()}</th>)}</tr></thead>
+          <tbody>{profiles.map(profile => <tr key={profile.id}><td>{profile.name}</td><td>{profile.os}</td><td>{profile.ram} MiB</td><td>{profile.diskMiB ? `${profile.diskMiB} MiB` : '—'}</td><td>{bootOrderLabels[profile.bootOrder ?? 'auto']}</td><td>{status(profile)}</td><td>{machineControls(profile)}</td></tr>)}</tbody>
         </table>
         {!profiles.length && <div className="empty">No machine profiles yet.</div>}
       </div>}
@@ -225,7 +235,17 @@ export function Workspace() {
         <div className="display-wrap" hidden={!visibleGuest}><div ref={display} className="display" tabIndex={0} aria-label="Guest display" onClick={() => display.current?.focus()} onFocus={() => machine.input(session.phase === 'Running')} onBlur={() => machine.input(false)} /></div>
         {visibleGuest && <p className="plain-note">Focus the guest display to send keys. Press Esc to release pointer capture.</p>}
       </section>
-      <footer>WEBCORE · V0.2 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      {page === 'Console' && consoleProfile && consoleId === session.id && session.activity.length > 0 && (
+        <details className="activity runtime-history">
+          <summary>Runtime activity</summary>
+          <ol>
+            {session.activity.map((entry, index) => (
+              <li key={index}><time dateTime={new Date(entry.time).toISOString()}>{new Date(entry.time).toLocaleTimeString()}</time> · {entry.phase} · {entry.detail}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <footer>WEBCORE · V0.3 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

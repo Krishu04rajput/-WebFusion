@@ -61,3 +61,21 @@ test('upgrades an existing V0.1 database and retains its profiles', async () => 
   expect(await upgraded.profiles()).toEqual([{ ...profile, isoId: '' }])
   expect(await upgraded.openDisk(profile)).toBeUndefined()
 })
+
+test('duplicates the saved disk under independent ownership', async () => {
+  const storage = new Library('test-duplicate')
+  const owner: Profile = { ...profile, id: 'original', isoId: '', diskMiB: 64, bootOrder: 'disk' }
+  await storage.saveProfile(owner)
+  const original = (await storage.openDisk(owner))!
+  new Uint8Array(original.image)[0] = 42
+  await original.checkpoint()
+  const copy = await storage.duplicateProfile(owner.id, 'copy')
+  expect(copy).toMatchObject({ id: 'copy', diskMiB: 64, bootOrder: 'disk' })
+  const duplicate = (await storage.openDisk(copy))!
+  expect(new Uint8Array(duplicate.image)[0]).toBe(42)
+  new Uint8Array(duplicate.image)[0] = 7
+  await duplicate.checkpoint()
+  expect(new Uint8Array((await storage.openDisk(owner))!.image)[0]).toBe(42)
+  await storage.removeProfile(owner.id)
+  expect(new Uint8Array((await storage.openDisk(copy))!.image)[0]).toBe(7)
+})

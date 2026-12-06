@@ -10,7 +10,7 @@ async function download(url: string, signal: AbortSignal) {
 }
 
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, media, disk, display, signal, status }) {
+  async boot({ memoryMiB, firstBootDevice, media, disk, display, signal, status }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
     const root = `${import.meta.env.BASE_URL}emulator/`
@@ -49,7 +49,7 @@ export const v86Engine: Engine = {
         const abort = () => fail(signal.reason)
         const timeout = window.setTimeout(() => fail(new Error('v86 did not initialize within 30 seconds.')), 30000)
         signal.addEventListener('abort', abort, { once: true })
-        status('Initializing x86 devices and CD-ROM')
+        status('Initializing x86 devices')
         try {
           emulator = new module.V86({
             wasm_fn: async imports => {
@@ -70,7 +70,7 @@ export const v86Engine: Engine = {
             hda: disk ? { buffer: disk.image } : undefined,
             memory_size: memoryMiB * 1024 * 1024,
             vga_memory_size: 4 * 1024 * 1024,
-            boot_order: media ? 0x213 : 0x132, // CD-first with installer, hard disk first otherwise
+            boot_order: firstBootDevice === 'cdrom' ? 0x213 : 0x132,
             screen: { container: screen },
             disable_speaker: true,
             autostart: false,

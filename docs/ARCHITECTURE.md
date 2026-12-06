@@ -9,3 +9,9 @@ Upstream references: https://github.com/copy/v86/blob/master/src/browser/starter
 ## V0.2 virtual disks
 
 Each configured profile owns one bounded IDE disk. The v86 SyncBuffer uses the supplied ArrayBuffer directly. IDE write events mark the disk dirty. Pausing or stopping the CPU commits the dirty image as a Blob in one IndexedDB transaction with a revision check and profile ownership check. An interrupted commit leaves the previous image available. The browser must remain open until pause or stop completes. Closing a tab with pending writes can lose changes since the previous checkpoint.
+
+## V0.3 machine management
+
+Boot order is an optional profile field. Profiles created before V0.3 use the existing automatic behavior. The runtime translates the preference into the v86 BIOS boot order and reports the configured priority independently of what the BIOS succeeds in booting.
+
+Duplication copies the profile and its latest committed disk Blob in one IndexedDB transaction. The duplicate has its own disk key and checkpoint revision. The ISO reference continues to point to the same library item. Runtime activity is bounded and kept in memory.
