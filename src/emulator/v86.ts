@@ -1,0 +1,121 @@
+import type { V86, V86Image } from 'v86'
+import wasmUrl from 'v86/build/v86.wasm?url'
+import fallbackUrl from 'v86/build/v86-fallback.wasm?url'
+import type { Engine } from './engine'
+
+async function download(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error(`Runtime asset missing (${response.status}): ${url}`)
+  return response.arrayBuffer()
+}
+
+export const v86Engine: Engine = {
+  async boot({ memoryMiB, media, display, signal, status }) {
+    if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
+    status('Loading v86 and BIOS firmware')
+    const root = `${import.meta.env.BASE_URL}emulator/`
+    const [module, bios, vgaBios, wasm] = await Promise.all([
+      import('v86'),
+      download(root + 'seabios.bin', signal),
+      download(root + 'vgabios.bin', signal),
+      download(wasmUrl, signal).then(bytes => WebAssembly.compile(bytes)).catch(async error => {
+        if (signal.aborted) throw error
+        return WebAssembly.compile(await download(fallbackUrl, signal))
+      }),
+    ])
+    signal.throwIfAborted()
+    const screen = document.createElement('div')
+    screen.className = 'guest-output'
+    const text = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    canvas.hidden = false
+    canvas.style.display = 'none'
+    screen.append(text, canvas)
+
+    let emulator: V86 | undefined
+    let ready = false
+    let failed = false
+    try {
+      const runtime = await new Promise<V86>((resolve, reject) => {
+        const stopWaiting = () => {
+          clearTimeout(timeout)
+          signal.removeEventListener('abort', abort)
+        }
+        const fail = (error: unknown) => {
+          failed = true
+          stopWaiting()
+          reject(error)
+        }
+        const abort = () => fail(signal.reason)
+        const timeout = window.setTimeout(() => fail(new Error('v86 did not initialize within 30 seconds.')), 30000)
+        signal.addEventListener('abort', abort, { once: true })
+        status('Initializing x86 devices and CD-ROM')
+        try {
+          emulator = new module.V86({
+            wasm_fn: async imports => {
+              try {
+                const instance = await WebAssembly.instantiate(wasm, imports)
+                signal.throwIfAborted()
+                return instance.exports
+              } catch (error) {
+                fail(error)
+                // The v86 constructor attaches only a success callback to wasm_fn.
+                return new Promise<WebAssembly.Exports>(() => {})
+              }
+            },
+            bios: { buffer: bios },
+            vga_bios: { buffer: vgaBios },
+            // v86 supports File in buffer_from_object, but omits it from its browser typings.
+            cdrom: { buffer: media, async: true } as unknown as V86Image,
+            memory_size: memoryMiB * 1024 * 1024,
+            vga_memory_size: 4 * 1024 * 1024,
+            boot_order: 0x213, // CD-ROM, floppy, hard disk
+            screen: { container: screen },
+            disable_speaker: true,
+            autostart: false,
+          })
+        } catch (error) {
+          fail(error)
+          return
+        }
+        const instance = emulator
+        instance.add_listener('emulator-ready', () => {
+          stopWaiting()
+          if (failed || signal.aborted) {
+            void instance.destroy().catch(console.error)
+            return
+          }
+          ready = true
+          resolve(instance)
+        })
+        instance.add_listener('download-error', ({ file_name }) => fail(new Error(`v86 could not read ${file_name}.`)))
+      })
+      signal.throwIfAborted()
+      runtime.keyboard_set_enabled(false)
+      runtime.mouse_set_enabled(false)
+      display.replaceChildren(screen)
+      return {
+        run: () => runtime.run(),
+        pause: () => runtime.stop(),
+        reset: () => runtime.restart(),
+        destroy: async () => {
+          if (document.pointerLockElement === display) document.exitPointerLock()
+          try { await runtime.destroy() } finally { screen.remove() }
+        },
+        input: enabled => {
+          runtime.keyboard_set_enabled(enabled)
+          runtime.mouse_set_enabled(enabled)
+        },
+        scale: multiplier => runtime.screen_set_scale(multiplier, multiplier),
+        capturePointer: async () => {
+          if (typeof display.requestPointerLock !== 'function') throw new Error('Pointer capture is unavailable in this browser.')
+          await display.requestPointerLock()
+        },
+      }
+    } catch (error) {
+      if (ready) await emulator?.destroy()
+      screen.remove()
+      throw error
+    }
+  },
+}

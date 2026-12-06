@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { guestMemoryOptions, validateProfile, type Profile } from '../core/profiles'
+import type { IsoMetadata } from '../media/iso'
+
+interface Props {
+  profile: Profile
+  existing: boolean
+  media: IsoMetadata[]
+  disabled: boolean
+  onImport(file: File): Promise<IsoMetadata>
+  onSave(profile: Profile): Promise<void>
+  onClose(): void
+}
+
+export function ProfileDialog({ profile, existing, media, disabled, onImport, onSave, onClose }: Props) {
+  const [draft, setDraft] = useState(profile)
+  const [error, setError] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
+    try { await onSave(validateProfile(draft)) }
+    catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+  }
+
+  return <dialog className="modal" ref={dialog} onCancel={onClose}>
+    <form onSubmit={save}>
+      <h3>{existing ? 'Edit machine configuration' : 'Create machine profile'}</h3>
+      <p>Set the guest memory and attach a BIOS-bootable ISO.</p>
+      <div className="field"><label htmlFor="machine-name">Machine name</label><input id="machine-name" required maxLength={40} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></div>
+      <div className="field"><label htmlFor="guest-os">Operating system</label><select id="guest-os" value={draft.os} onChange={event => setDraft({ ...draft, os: event.target.value as Profile['os'] })}><option>FreeDOS</option><option>Other 32-bit x86</option></select></div>
+      <div className="field"><label htmlFor="guest-memory">Memory</label><select id="guest-memory" value={draft.ram} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })}>{guestMemoryOptions.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
+      <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
+      <input type="file" accept=".iso" ref={picker} onChange={async event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (!file) return
+        setError('')
+        try {
+          const iso = await onImport(file)
+          setDraft(current => ({ ...current, isoId: iso.id }))
+        } catch (error) {
+          setError(error instanceof Error ? error.message : String(error))
+        }
+      }} />
+      <button className="btn" type="button" disabled={disabled} onClick={() => picker.current?.click()}>Browse ISO</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={disabled}>{existing ? 'Save configuration' : 'Create profile'}</button></div>
+    </form>
+  </dialog>
+}

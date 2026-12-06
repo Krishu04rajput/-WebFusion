@@ -1,0 +1,243 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Machine } from '../core/machine'
+import type { Profile } from '../core/profiles'
+import { v86Engine } from '../emulator/v86'
+import { importIso } from '../media/import'
+import type { IsoMetadata } from '../media/iso'
+import { capabilities, formatBytes, storageStatus } from '../platform/capabilities'
+import { Library } from '../storage/library'
+import { ProfileDialog } from './ProfileDialog'
+
+const library = new Library()
+const machine = new Machine(v86Engine)
+const support = capabilities()
+const pages = ['Overview', 'Virtual machines', 'ISO library', 'Storage', 'Performance', 'Settings'] as const
+type Page = typeof pages[number] | 'Console'
+
+const descriptions: Record<Page, string> = {
+  Overview: 'Your local virtualization workspace.',
+  'Virtual machines': 'Machine profiles saved in this browser.',
+  'ISO library': 'Installation media stored on this device.',
+  Storage: 'Browser-managed storage for this workspace.',
+  Performance: 'Runtime allocation and browser capabilities.',
+  Settings: 'Local execution and device capabilities.',
+  Console: 'Guest VGA output and machine controls.',
+}
+
+export function Workspace() {
+  const [page, setPage] = useState<Page>('Overview')
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [media, setMedia] = useState<IsoMetadata[]>([])
+  const [editing, setEditing] = useState<Profile>()
+  const [consoleId, setConsoleId] = useState('')
+  const [storage, setStorage] = useState<Awaited<ReturnType<typeof storageStatus>>>()
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [writing, setWriting] = useState(false)
+  const [scale, setScale] = useState(1)
+  const picker = useRef<HTMLInputElement>(null)
+  const display = useRef<HTMLDivElement>(null)
+  const session = useSyncExternalStore(machine.subscribe, machine.snapshot)
+  const active = ['Starting', 'Running', 'Paused', 'Stopping'].includes(session.phase)
+  const consoleProfile = profiles.find(profile => profile.id === consoleId)
+  const visibleGuest = consoleId === session.id && (session.phase === 'Running' || session.phase === 'Paused')
+
+  const report = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
+
+  const refresh = async () => {
+    const [profiles, media] = await Promise.all([library.profiles(), library.media()])
+    setProfiles(profiles)
+    setMedia(media)
+    void storageStatus().then(setStorage).catch(() => setStorage(undefined))
+  }
+
+  useEffect(() => { void refresh().catch(report) }, [])
+  useEffect(() => {
+    machine.input(false)
+    if (!visibleGuest || page !== 'Console') return
+    machine.scale(scale)
+    if (document.activeElement === display.current) machine.input(session.phase === 'Running')
+  }, [page, scale, session.phase, visibleGuest])
+
+  const perform = (operation: () => unknown) => {
+    setError('')
+    void Promise.resolve().then(operation).catch(report)
+  }
+
+  const saveImport = async (file: File) => {
+    setWriting(true)
+    setNotice(`Validating ${file.name}…`)
+    try {
+      const { file: data, ...metadata } = await importIso(file)
+      await library.saveIso({ ...metadata, file: data })
+      await refresh()
+      setNotice(`Imported ${metadata.name}`)
+      return metadata
+    } catch (error) {
+      setNotice('')
+      throw error
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const newProfile = () => setEditing({ id: crypto.randomUUID(), name: '', os: 'FreeDOS', ram: 32, isoId: '' })
+  const openConsole = (id: string) => {
+    setConsoleId(id)
+    setPage('Console')
+  }
+  const start = (profile: Profile) => {
+    if (!profile.isoId) {
+      setEditing(profile)
+      setNotice('Attach an ISO in machine configuration, then start the machine.')
+      return
+    }
+    openConsole(profile.id)
+    setScale(1)
+    perform(() => machine.start(profile, async () => {
+      const stored = await library.file(profile.isoId)
+      const iso = media.find(item => item.id === profile.isoId)
+      if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
+      return new File([stored.file], iso.name)
+    }, display.current!))
+  }
+
+  const machineControls = (profile: Profile, compact = false) => {
+    const current = active && session.id === profile.id
+    return <div className="vm-actions">
+      <button className="inline-btn" disabled={session.phase === 'Stopping' || (active && !current)} onClick={() => current ? perform(() => machine.stop()) : start(profile)}>{current ? session.phase === 'Starting' ? 'Cancel boot' : 'Stop' : 'Start'}</button>
+      <button className="inline-btn" onClick={() => openConsole(profile.id)}>Console</button>
+      {!compact && <>
+        {current && ['Running', 'Paused'].includes(session.phase) && <button className="inline-btn" onClick={() => perform(() => machine.togglePause())}>{session.phase === 'Paused' ? 'Resume' : 'Pause'}</button>}
+        {current && session.phase === 'Running' && <button className="inline-btn" onClick={() => perform(() => machine.reset())}>Reset</button>}
+        <button className="inline-btn" disabled={current} onClick={() => setEditing(profile)}>Edit</button>
+        <button className="inline-btn" disabled={current || writing} onClick={() => {
+          if (window.confirm(`Delete machine profile “${profile.name}”?`)) perform(async () => { await library.removeProfile(profile.id); await refresh() })
+        }}>Delete</button>
+      </>}
+    </div>
+  }
+
+  const phase = (profile: Profile) => session.id === profile.id ? session.phase : 'Stopped'
+  const status = (profile: Profile) => <span className={`state ${phase(profile).toLowerCase()}`}>{phase(profile).toUpperCase()}</span>
+  const browse = <button className="btn" disabled={writing} onClick={() => picker.current?.click()}>Import ISO</button>
+  const create = <button className="btn primary" onClick={newProfile}>New machine</button>
+
+  return <div className="shell">
+    <aside>
+      <div className="wordmark">WEB<span>CORE</span></div>
+      {([['WORKSPACE', pages.slice(0, 4)], ['SYSTEM', pages.slice(4)]] as const).map(([label, items]) => <div key={label}>
+        <div className="nav-caption">{label}</div>
+        <nav aria-label={label}>{items.map(item => <button key={item} className={page === item ? 'active' : ''} aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>{item}</button>)}</nav>
+      </div>)}
+      <div className="side-foot"><strong className={session.phase === 'Running' ? 'live' : ''}>● {active ? `Runtime ${session.phase.toLowerCase()}` : 'Runtime idle'}</strong><p>v86 · Local execution</p></div>
+    </aside>
+    <main>
+      <header><div className="crumb">WORKSPACE &nbsp; / &nbsp; {page.toUpperCase()}</div><div className="header-right">LOCAL SESSION</div></header>
+      <div className="page-heading"><div><h1>{page === 'Console' ? consoleProfile?.name ?? 'Console' : page}</h1><div className="subtitle">{descriptions[page]}</div></div>
+        <div className="actions">{(page === 'Overview' || page === 'ISO library') && browse}{(page === 'Overview' || page === 'Virtual machines') && create}</div>
+      </div>
+      {error && <div role="alert" className="message error">{error} <button className="inline-btn" onClick={() => setError('')}>Dismiss</button></div>}
+      {notice && <div role="status" className="message">{notice}</div>}
+      {page === 'Overview' && <>
+        <div className="overview-stats">{[
+          ['Machines', profiles.length, 'Configured profiles'],
+          ['Running', Number(session.phase === 'Running'), 'Executing guests'],
+          ['ISO library', media.length, 'Local ISO images'],
+          ['Runtime', active ? session.phase : session.phase === 'Error' ? 'Error' : 'Idle', 'v86 · browser'],
+        ].map(([label, value, note]) => <div className="stat" key={label}><div className="stat-label">{label}</div><div className={`stat-value ${label === 'Runtime' ? 'runtime-value' : ''}`}>{typeof value === 'number' ? String(value).padStart(2, '0') : value}</div><div className="stat-note">{note}</div></div>)}</div>
+        <div className="content-grid">
+          <div>
+            <section className="section"><div className="section-head"><h2>Virtual machines</h2><button className="link" onClick={() => setPage('Virtual machines')}>View inventory →</button></div><div className="vm-list">
+              {profiles.length === 0 && <div className="empty">Create a machine profile to start a guest.</div>}
+              {profiles.map(profile => <div className="vm" key={profile.id}><div><div className="vm-name">{profile.name}</div><div className="vm-meta">{profile.os} · {profile.ram} MiB RAM · {media.find(item => item.id === profile.isoId)?.name ?? 'No ISO attached'}</div></div><div className="vm-actions">{status(profile)}{machineControls(profile, true)}</div></div>)}
+            </div></section>
+            <section className="section"><div className="section-head"><h2>Installation media</h2><span className="section-note">ISO FILES</span></div><div className="import-line"><div><strong>Choose an ISO image</strong><p>Select an operating system installer from your device.</p></div><button className="btn" disabled={writing} onClick={() => picker.current?.click()}>Browse</button></div></section>
+          </div>
+          <div>
+            <section className="section"><div className="section-head"><h2>Resource usage</h2></div>
+              {[['Guest memory allocated', active && session.ram ? `${session.ram} MiB` : '0 MiB'], ['Host CPU', 'Unavailable'], ['Origin storage', formatBytes(storage?.estimate?.usage)]].map(([label, value]) => <div className="resource" key={label}><div className="resource-top"><span>{label}</span><b>{value}</b></div></div>)}
+            </section>
+            <section className="section"><div className="section-head"><h2>System status</h2><span className="section-note">DIAGNOSTICS</span></div><div className="activity">{session.detail}<br />WebAssembly · {support.WebAssembly ? 'available' : 'unavailable'}<br />ISO validation · {support['Web Workers'] ? 'worker' : 'main thread'}<br />Networking · disabled</div></section>
+          </div>
+        </div>
+      </>}
+      {page === 'Virtual machines' && <div className="table-scroll">
+        <table className="table"><thead><tr>{['Name', 'Operating system', 'Memory', 'Disk', 'State', 'Actions'].map(label => <th key={label} scope="col">{label.toUpperCase()}</th>)}</tr></thead>
+          <tbody>{profiles.map(profile => <tr key={profile.id}><td>{profile.name}</td><td>{profile.os}</td><td>{profile.ram} MiB</td><td>—</td><td>{status(profile)}</td><td>{machineControls(profile)}</td></tr>)}</tbody>
+        </table>
+        {!profiles.length && <div className="empty">No machine profiles yet.</div>}
+      </div>}
+      {page === 'ISO library' && <>
+        {!media.length && <div className="empty">No ISO images imported.</div>}
+        {media.map(iso => <div className="iso-row" key={iso.id}><div><strong>{iso.name}</strong><small>{formatBytes(iso.size)} · {iso.type} · {profiles.filter(profile => profile.isoId === iso.id).map(profile => profile.name).join(', ') || 'Unattached'}</small></div>
+          <div className="actions"><span className="tag local">VALIDATED</span><button className="inline-btn" disabled={writing || (active && profiles.some(profile => profile.isoId === iso.id && profile.id === session.id))} onClick={() => {
+            if (window.confirm(`Remove “${iso.name}” from the library and detach it from profiles?`)) perform(async () => { await library.removeIso(iso.id); await refresh() })
+          }}>Remove</button></div>
+        </div>)}
+        <p className="plain-note">Validation checks the BIOS boot catalog. Guest compatibility depends on CPU and device requirements.</p>
+      </>}
+      {page === 'Storage' && <>
+        <div className="setting-row"><strong>Origin usage / quota</strong><span>{formatBytes(storage?.estimate?.usage)} / {formatBytes(storage?.estimate?.quota)}</span></div>
+        <div className="setting-row"><div><strong>Persistent storage</strong><small>{storage?.persisted === undefined ? 'Availability unknown' : storage.persisted ? 'Granted' : 'Browser-managed retention'}</small></div>{support['Persistent storage API'] && storage?.persisted === false && <button className="btn" onClick={() => perform(async () => {
+          const granted = await navigator.storage.persist()
+          setStorage(await storageStatus())
+          setNotice(granted ? 'Persistent storage granted.' : 'The browser declined persistent storage.')
+        })}>Request persistence</button>}</div>
+        <div className="setting-row"><div><strong>Virtual hard disks</strong><small>Guest installation and disk persistence are scheduled for V0.2.</small></div><span className="tag">UNAVAILABLE</span></div>
+      </>}
+      {page === 'Performance' && <>
+        <div className="setting-row"><div><strong>CPU execution</strong><small>v86 WebAssembly runs on the browser UI thread in this release.</small></div><span className="tag">{session.phase.toUpperCase()}</span></div>
+        <div className="setting-row"><div><strong>Guest memory</strong><small>One active guest per workspace</small></div><span>{active ? session.ram : 0} MiB allocated</span></div>
+        <div className="setting-row"><div><strong>Host utilization</strong><small>The browser does not expose host CPU load or reliable memory pressure.</small></div><span className="tag">UNAVAILABLE</span></div>
+      </>}
+      {page === 'Settings' && <>
+        <div className="setting-row"><strong>Guest networking</strong><span className="tag">DISABLED</span></div>
+        {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
+      </>}
+      <section hidden={page !== 'Console'} aria-label="Machine console">
+        <div className="setting-row console-toolbar">
+          <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
+          <div className="actions">
+            {consoleProfile && (consoleId !== session.id || !active) && <button className="btn primary" disabled={active} onClick={() => start(consoleProfile)}>Start</button>}
+            {consoleId === session.id && active && <button className="btn" disabled={session.phase === 'Stopping'} onClick={() => perform(() => machine.stop())}>{session.phase === 'Starting' ? 'Cancel boot' : 'Stop'}</button>}
+            {visibleGuest && <>
+              <button className="btn" onClick={() => perform(() => machine.togglePause())}>{session.phase === 'Paused' ? 'Resume' : 'Pause'}</button>
+              <button className="btn" disabled={session.phase !== 'Running'} onClick={() => perform(() => machine.reset())}>Reset</button>
+              <select aria-label="Display scale" value={scale} onChange={event => setScale(Number(event.target.value))}><option value={0.5}>50%</option><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select>
+              <button className="btn" onClick={() => perform(async () => {
+                if (!display.current?.requestFullscreen) throw new Error('Fullscreen is unavailable in this browser.')
+                await display.current.requestFullscreen()
+                display.current.focus()
+              })}>Fullscreen</button>
+              <button className="btn" onClick={() => perform(async () => {
+                display.current?.focus()
+                await machine.capturePointer()
+              })}>Capture pointer</button>
+            </>}
+          </div>
+        </div>
+        <div className="display-wrap" hidden={!visibleGuest}><div ref={display} className="display" tabIndex={0} aria-label="Guest display" onClick={() => display.current?.focus()} onFocus={() => machine.input(session.phase === 'Running')} onBlur={() => machine.input(false)} /></div>
+        {visibleGuest && <p className="plain-note">Focus the guest display to send keys. Press Esc to release pointer capture.</p>}
+      </section>
+      <footer>WEBCORE · V0.1 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        if (file) perform(() => saveImport(file))
+      }} />
+      {editing && <ProfileDialog profile={editing} existing={profiles.some(profile => profile.id === editing.id)} media={media} disabled={writing} onImport={saveImport} onClose={() => setEditing(undefined)} onSave={async profile => {
+        setWriting(true)
+        try {
+          await library.saveProfile(profile)
+          await refresh()
+          setEditing(undefined)
+          setNotice('')
+          setPage('Virtual machines')
+        } finally {
+          setWriting(false)
+        }
+      }} />}
+    </main>
+  </div>
+}

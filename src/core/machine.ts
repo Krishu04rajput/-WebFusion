@@ -1,0 +1,105 @@
+import type { Engine, Guest } from '../emulator/engine'
+import type { Profile } from './profiles'
+
+export interface Session {
+  id?: string
+  ram?: number
+  phase: 'Stopped' | 'Starting' | 'Running' | 'Paused' | 'Stopping' | 'Error'
+  detail: string
+}
+
+export class Machine {
+  private session: Session = { phase: 'Stopped', detail: 'No active guest' }
+  private listeners = new Set<() => void>()
+  private abort?: AbortController
+  private guest?: Guest
+  private busy = false
+  private starting?: Promise<void>
+
+  constructor(private readonly engine: Engine) {}
+
+  snapshot = () => this.session
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private update(session: Session) {
+    this.session = session
+    for (const listener of this.listeners) listener()
+  }
+
+  start(profile: Profile, load: () => Promise<File>, display: HTMLElement) {
+    if (this.starting || this.guest || this.busy) throw new Error('Stop the current guest before starting another.')
+    const abort = this.abort = new AbortController()
+    const identity = { id: profile.id, ram: profile.ram }
+    this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
+    const startup = async () => {
+      try {
+        const media = await load()
+        abort.signal.throwIfAborted()
+        this.guest = await this.engine.boot({
+          memoryMiB: profile.ram, media, display, signal: abort.signal,
+          status: detail => this.update({ ...identity, phase: 'Starting', detail }),
+        })
+        abort.signal.throwIfAborted()
+        await this.guest.run()
+        abort.signal.throwIfAborted()
+        this.update({ ...identity, phase: 'Running', detail: 'CPU executing · BIOS boot from CD-ROM' })
+      } catch (error) {
+        const guest = this.guest
+        this.guest = undefined
+        try { await guest?.destroy() } finally {
+          if (!abort.signal.aborted) {
+            this.update({ ...identity, phase: 'Error', detail: error instanceof Error ? error.message : String(error) })
+          }
+        }
+      } finally {
+        this.starting = undefined
+        this.abort = undefined
+      }
+    }
+    this.starting = startup()
+    return this.starting
+  }
+
+  async stop() {
+    if (this.busy) return
+    this.busy = true
+    this.abort?.abort()
+    this.update({ ...this.session, phase: 'Stopping', detail: 'Releasing guest resources' })
+    try {
+      await this.starting
+      await this.guest?.destroy()
+      this.update({ phase: 'Stopped', detail: 'No active guest' })
+    } catch (error) {
+      this.update({ phase: 'Error', detail: error instanceof Error ? error.message : String(error) })
+    } finally {
+      this.guest = undefined
+      this.busy = false
+    }
+  }
+
+  async togglePause() {
+    if (this.busy || !this.guest || this.starting) return
+    const paused = this.session.phase === 'Paused'
+    this.busy = true
+    try {
+      if (paused) await this.guest.run()
+      else await this.guest.pause()
+      this.update({ ...this.session, phase: paused ? 'Running' : 'Paused', detail: paused ? 'CPU executing' : 'CPU paused' })
+    } finally {
+      this.busy = false
+    }
+  }
+
+  reset() {
+    if (this.busy || this.session.phase !== 'Running') return
+    this.guest?.reset()
+    this.update({ ...this.session, detail: 'Reboot requested · booting from CD-ROM' })
+  }
+
+  input(enabled: boolean) { this.guest?.input(enabled) }
+  scale(multiplier: number) { this.guest?.scale(multiplier) }
+  capturePointer() { return this.guest?.capturePointer() }
+}

@@ -1,0 +1,8 @@
+# Roadmap
+
+- V0.1 — V3 workspace, local profiles, ISO import, first verified FreeDOS boot and console controls.
+- V0.2 — Persistent virtual HDD, installation, disk boot and reopen verification.
+- V0.3 — Expanded profile controls and compatibility diagnostics.
+- V0.4 — Disk import/export and verified snapshot support where available.
+- V0.5 — Cross-browser performance and resource limits.
+- V0.6 — Investigate isolated guest networking.
