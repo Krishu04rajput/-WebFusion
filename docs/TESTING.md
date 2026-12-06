@@ -25,3 +25,9 @@ The Chromium disk workflow duplicates an installed machine, attaches the install
 ## V0.4 disk transfer coverage
 
 The Chromium disk workflow downloads a paused machine's current image, rejects an invalid import, exports a saved FreeDOS disk, imports it as a new profile, and boots the imported disk to read a saved guest file. Unit tests cover the raw image size check, byte preservation, and low quota rejection before profile creation. The earlier stale-write test checks that a failed disk checkpoint preserves the committed image.
+
+## V0.5 performance coverage
+
+The Chromium boot test samples the guest instruction counter, checks another tab cannot start a guest while the first holds a Web Lock, and boots from the second tab after the first stops. The disk workflow checks that starts in the same page reuse compiled WebAssembly. Unit tests cover counter wrap and device memory advisories.
+
+V0.5's Firefox smoke test crashed while creating a browser page in the cloud runner. The WebKit smoke test lacked host libraries. Those runs do not establish Firefox, Safari, or iPadOS compatibility.

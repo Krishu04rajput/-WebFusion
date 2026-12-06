@@ -10,10 +10,15 @@ export const bootOrderLabels = {
 
 export type BootOrder = keyof typeof bootOrderLabels
 
+export const guestCompatibility = {
+  FreeDOS: 'FreeDOS 1.4 BIOS boot and disk installation verified in Chromium.',
+  'Other 32-bit x86': 'Experimental. Check guest CPU and device requirements before importing media.',
+} as const
+
 export interface Profile {
   id: string
   name: string
-  os: 'FreeDOS' | 'Other 32-bit x86'
+  os: keyof typeof guestCompatibility
   ram: number
   isoId: string
   diskMiB?: number
@@ -24,7 +29,7 @@ export function validateProfile(profile: Profile): Profile {
   const name = profile.name.trim()
   if (!name || name.length > 40) throw new Error('Enter a machine name of 1–40 characters.')
   if (!guestMemoryOptions.some(size => size === profile.ram)) throw new Error('Choose a supported memory allocation.')
-  if (profile.os !== 'FreeDOS' && profile.os !== 'Other 32-bit x86') throw new Error('Choose a supported x86 profile.')
+  if (!Object.hasOwn(guestCompatibility, profile.os)) throw new Error('Choose a supported x86 profile.')
   if (profile.diskMiB !== undefined && !diskSizes.some(size => size === profile.diskMiB)) throw new Error('Choose a supported disk size.')
   if (profile.bootOrder !== undefined && !Object.hasOwn(bootOrderLabels, profile.bootOrder)) throw new Error('Choose a supported boot order.')
   return { ...profile, name }

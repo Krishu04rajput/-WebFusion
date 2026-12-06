@@ -24,7 +24,7 @@ test('rejects invalid local ISO, then retains profile after reload', async ({ pa
   await expect(page.getByText('Local DOS')).toBeVisible()
 })
 
-test('boots the official FreeDOS ISO and accepts keyboard input', async ({ page }) => {
+test('boots FreeDOS, measures execution, and coordinates guest use across tabs', async ({ page, context }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'New machine' }).click()
   await page.getByLabel('Machine name').fill('FreeDOS lab')
@@ -43,6 +43,18 @@ test('boots the official FreeDOS ISO and accepts keyboard input', async ({ page 
   await page.keyboard.type('echo webcore-boot-ok', { delay: 40 })
   await page.keyboard.press('Enter')
   await expect(display).toContainText(/webcore-boot-ok[^]*webcore-boot-ok/i)
+  await page.getByRole('button', { name: 'Performance' }).click()
+  await expect(page.getByLabel('Guest instruction rate')).toHaveText(/\d.*instructions\/s/)
+  await page.getByRole('button', { name: 'Overview' }).click()
+  await page.getByRole('button', { name: 'Console' }).click()
+  let competingTab
+  if (await page.evaluate(() => Boolean(navigator.locks))) {
+    competingTab = await context.newPage()
+    await competingTab.goto('/')
+    await competingTab.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(competingTab.getByLabel('Machine console').getByRole('status')).toContainText('Another WEBCORE tab')
+    await page.bringToFront()
+  }
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible()
   await page.getByRole('button', { name: 'Resume' }).click()
@@ -50,4 +62,8 @@ test('boots the official FreeDOS ISO and accepts keyboard input', async ({ page 
   await expect(display).toContainText(/Welcome to FreeDOS 1.4/, { timeout: 45000 })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(display).toBeHidden()
+  if (competingTab) {
+    await competingTab.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(competingTab.getByLabel('Guest display')).toContainText(/Welcome to FreeDOS 1.4/, { timeout: 45000 })
+  }
 })

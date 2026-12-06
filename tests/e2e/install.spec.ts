@@ -48,6 +48,10 @@ test('reopens and duplicates an installed FreeDOS disk, then exports and reimpor
   await page.getByRole('button', { name: 'Save configuration' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.reload()
+  const wasmRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('.wasm')) wasmRequests.push(request.url())
+  })
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(display).toContainText('Enter new date', { timeout: 45_000 })
   await display.focus()
@@ -112,4 +116,6 @@ test('reopens and duplicates an installed FreeDOS disk, then exports and reimpor
   await expect(display).toContainText(/C:\\>/)
   await command('type persist.txt')
   await expect(display).toContainText('webcore saved this')
+  expect(wasmRequests.length).toBeGreaterThan(0)
+  expect(wasmRequests).toEqual([...new Set(wasmRequests)])
 })

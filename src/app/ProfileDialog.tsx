@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { bootOrderLabels, diskSizes, guestMemoryOptions, validateProfile, type BootOrder, type Profile } from '../core/profiles'
+import { deviceResources, memoryAdvisory } from '../platform/resources'
 import type { IsoMetadata } from '../media/iso'
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 
 export function ProfileDialog({ profile, existing, media, disabled, onImport, onSave, onClose }: Props) {
   const [draft, setDraft] = useState(profile)
+  const advisory = memoryAdvisory(deviceResources().memoryGiB, draft.ram, draft.diskMiB)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -53,6 +55,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
           setError(error instanceof Error ? error.message : String(error))
         }
       }} />
+      {advisory && <p className="plain-note">{advisory}</p>}
       <button className="btn" type="button" disabled={disabled} onClick={() => picker.current?.click()}>Browse ISO</button>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={disabled}>{existing ? 'Save configuration' : 'Create profile'}</button></div>

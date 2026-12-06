@@ -1,4 +1,4 @@
-# WEBCORE V0.4
+# WEBCORE V0.5
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -57,3 +57,9 @@ Open **Storage** and choose **Export saved disk** to download a raw image of the
 If a disk save fails, the VM stays paused with its current changes still in memory. Free space and retry **Stop**, or choose **Download current disk** in the console before closing the tab. Importing the recovery image creates a separate machine.
 
 Disk images work as disk backups. Whole-VM snapshots require verified v86 state restoration and are outside this release.
+
+## Performance and compatibility
+
+**Performance** shows the running guest's measured instruction rate, configured RAM, and browser-reported device hints. **Settings** lists available browser features and guest compatibility. Memory advisories use the browser's approximate device memory when it is exposed. v86 still runs on the UI thread.
+
+WEBCORE uses Web Locks to allow one active guest across tabs on the same origin. With no Web Locks API, each tab still allows one active guest. Stop a machine to release its slot.

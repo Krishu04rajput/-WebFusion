@@ -2,6 +2,7 @@ import type { V86, V86Image } from 'v86'
 import wasmUrl from 'v86/build/v86.wasm?url'
 import fallbackUrl from 'v86/build/v86-fallback.wasm?url'
 import type { Engine } from './engine'
+import { loadRuntime } from './wasm'
 
 async function download(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal })
@@ -18,10 +19,7 @@ export const v86Engine: Engine = {
       import('v86'),
       download(root + 'seabios.bin', signal),
       download(root + 'vgabios.bin', signal),
-      download(wasmUrl, signal).then(bytes => WebAssembly.compile(bytes)).catch(async error => {
-        if (signal.aborted) throw error
-        return WebAssembly.compile(await download(fallbackUrl, signal))
-      }),
+      loadRuntime(wasmUrl, fallbackUrl, signal),
     ])
     signal.throwIfAborted()
     const screen = document.createElement('div')
@@ -116,6 +114,7 @@ export const v86Engine: Engine = {
       }
       return {
         run: () => runtime.run(),
+        instructionCount: () => runtime.get_instruction_counter(),
         currentDisk: () => disk ? new Blob([disk.image]) : undefined,
         pause: pauseAndSave,
         reset: () => runtime.restart(),

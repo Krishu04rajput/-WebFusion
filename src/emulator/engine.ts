@@ -20,6 +20,7 @@ export interface Guest {
   scale(multiplier: number): void
   capturePointer(): Promise<void>
   currentDisk(): Blob | undefined
+  instructionCount(): number
 }
 
 export interface Engine {

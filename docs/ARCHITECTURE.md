@@ -19,3 +19,9 @@ Duplication copies the profile and its latest committed disk Blob in one Indexed
 ## V0.4 disk transfers and recovery
 
 Raw disk imports add a new profile and its disk in one transaction. Storage estimates provide an early check for incoming media, while IndexedDB remains authoritative for writes. A failed checkpoint leaves the previous committed image in storage and the paused guest retains the current image in memory. The console can download that image for recovery.
+
+## V0.5 runtime performance
+
+The v86 adapter compiles WebAssembly as it streams when the browser and MIME type support it. Each tab caches a successful compiled module for later VM starts. Each VM still receives a fresh WebAssembly instance. The basic Wasm build remains available as a fallback.
+
+A Web Lock protects the execution slot across tabs for the lifetime of a starting, running or paused guest. The slot is released on failed startup or successful stop. The Performance view samples the upstream instruction counter only while visible and converts its unsigned 32-bit difference to instructions per second.

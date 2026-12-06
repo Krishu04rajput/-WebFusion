@@ -1,4 +1,5 @@
 import type { BootMedia, Engine, Guest } from '../emulator/engine'
+import { claimRuntimeSlot } from '../platform/resources'
 import { bootOrderLabels, type Profile } from './profiles'
 
 export interface Session {
@@ -16,6 +17,7 @@ export class Machine {
   private guest?: Guest
   private busy = false
   private starting?: Promise<void>
+  private releaseRuntimeSlot?: () => void
 
   constructor(private readonly engine: Engine) {}
 
@@ -39,6 +41,8 @@ export class Machine {
     this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
     const startup = async () => {
       try {
+        this.releaseRuntimeSlot = await claimRuntimeSlot()
+        abort.signal.throwIfAborted()
         const devices = await load()
         const preferred = profile.bootOrder ?? 'auto'
         const firstBootDevice = preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
@@ -55,6 +59,8 @@ export class Machine {
         const guest = this.guest
         this.guest = undefined
         try { await guest?.destroy() } finally {
+          this.releaseRuntimeSlot?.()
+          this.releaseRuntimeSlot = undefined
           if (!abort.signal.aborted) {
             this.update({ ...identity, phase: 'Error', detail: error instanceof Error ? error.message : String(error) })
           }
@@ -77,6 +83,8 @@ export class Machine {
       await this.starting
       await this.guest?.destroy()
       this.guest = undefined
+      this.releaseRuntimeSlot?.()
+      this.releaseRuntimeSlot = undefined
       this.update({ ...this.session, phase: 'Stopped', detail: 'Guest stopped' })
     } catch (error) {
       this.update({ ...this.session, phase: this.guest ? 'Paused' : 'Error', detail: error instanceof Error ? error.message : String(error) })
@@ -109,6 +117,7 @@ export class Machine {
   input(enabled: boolean) { this.guest?.input(enabled) }
   scale(multiplier: number) { this.guest?.scale(multiplier) }
   capturePointer() { return this.guest?.capturePointer() }
+  instructionCount() { return this.guest?.instructionCount() }
 
   currentDisk() {
     if (this.busy || this.session.phase !== 'Paused') throw new Error('Pause the machine before downloading its current disk.')

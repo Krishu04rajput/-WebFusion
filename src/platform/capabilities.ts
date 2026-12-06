@@ -1,12 +1,16 @@
 export function capabilities() {
   return {
     WebAssembly: typeof WebAssembly !== 'undefined',
+    'Wasm streaming compilation': typeof globalThis.WebAssembly?.compileStreaming === 'function',
+    'Web Locks': typeof navigator.locks?.request === 'function',
     'Web Workers': typeof Worker !== 'undefined',
     IndexedDB: typeof indexedDB !== 'undefined',
     OPFS: typeof navigator.storage?.getDirectory === 'function',
     SharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
     'Cross-origin isolation': globalThis.crossOriginIsolated === true,
     'Persistent storage API': typeof navigator.storage?.persist === 'function',
+    'Fullscreen': typeof document.documentElement.requestFullscreen === 'function',
+    'Pointer lock': typeof document.body.requestPointerLock === 'function',
     'Pointer events': typeof PointerEvent !== 'undefined',
     'Keyboard events': typeof KeyboardEvent !== 'undefined',
   }

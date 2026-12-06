@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Machine } from '../core/machine'
-import { bootOrderLabels, type Profile } from '../core/profiles'
+import { bootOrderLabels, guestCompatibility, type Profile } from '../core/profiles'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
 import type { IsoMetadata } from '../media/iso'
 import { capabilities, formatBytes, storageStatus } from '../platform/capabilities'
+import { deviceResources, memoryAdvisory } from '../platform/resources'
 import { Library } from '../storage/library'
+import { Performance } from './Performance'
 import { ProfileDialog } from './ProfileDialog'
 
 const library = new Library()
@@ -53,6 +55,7 @@ export function Workspace() {
   const session = useSyncExternalStore(machine.subscribe, machine.snapshot)
   const active = ['Starting', 'Running', 'Paused', 'Stopping'].includes(session.phase)
   const consoleProfile = profiles.find(profile => profile.id === consoleId)
+  const consoleMemoryAdvisory = consoleProfile && memoryAdvisory(deviceResources().memoryGiB, consoleProfile.ram, consoleProfile.diskMiB)
   const visibleGuest = consoleId === session.id && (session.phase === 'Running' || session.phase === 'Paused')
 
   const report = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
@@ -112,7 +115,7 @@ export function Workspace() {
     }
   }
 
-  const newProfile = () => setEditing({ id: crypto.randomUUID(), name: '', os: 'FreeDOS', ram: 32, isoId: '' })
+  const newProfile = () => setEditing({ id: crypto.randomUUID(), name: '', os: 'FreeDOS', ram: (deviceResources().memoryGiB ?? Infinity) <= 1 ? 16 : 32, isoId: '' })
   const openConsole = (id: string) => {
     setConsoleId(id)
     setPage('Console')
@@ -245,16 +248,14 @@ export function Workspace() {
         {!profiles.some(profile => profile.diskMiB) && <div className="empty">Import a disk or add one in machine configuration.</div>}
         <p className="plain-note">Import a raw 64, 128, or 256 MiB disk to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
-      {page === 'Performance' && <>
-        <div className="setting-row"><div><strong>CPU execution</strong><small>v86 WebAssembly runs on the browser UI thread in this release.</small></div><span className="tag">{session.phase.toUpperCase()}</span></div>
-        <div className="setting-row"><div><strong>Guest memory</strong><small>One active guest per workspace</small></div><span>{active ? session.ram : 0} MiB allocated</span></div>
-        <div className="setting-row"><div><strong>Host utilization</strong><small>The browser does not expose host CPU load or reliable memory pressure.</small></div><span className="tag">UNAVAILABLE</span></div>
-      </>}
+      {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Settings' && <>
+        {Object.entries(guestCompatibility).map(([guest, detail]) => <div key={guest} className="setting-row"><div><strong>{guest}</strong><small>{detail}</small></div></div>)}
         <div className="setting-row"><strong>Guest networking</strong><span className="tag">DISABLED</span></div>
         {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
       </>}
       <section hidden={page !== 'Console'} aria-label="Machine console">
+        {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
           <div className="actions">
@@ -293,7 +294,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.4 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.5 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''
