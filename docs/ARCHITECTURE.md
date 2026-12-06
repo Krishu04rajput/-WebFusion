@@ -15,3 +15,7 @@ Each configured profile owns one bounded IDE disk. The v86 SyncBuffer uses the s
 Boot order is an optional profile field. Profiles created before V0.3 use the existing automatic behavior. The runtime translates the preference into the v86 BIOS boot order and reports the configured priority independently of what the BIOS succeeds in booting.
 
 Duplication copies the profile and its latest committed disk Blob in one IndexedDB transaction. The duplicate has its own disk key and checkpoint revision. The ISO reference continues to point to the same library item. Runtime activity is bounded and kept in memory.
+
+## V0.4 disk transfers and recovery
+
+Raw disk imports add a new profile and its disk in one transaction. Storage estimates provide an early check for incoming media, while IndexedDB remains authoritative for writes. A failed checkpoint leaves the previous committed image in storage and the paused guest retains the current image in memory. The console can download that image for recovery.

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('reopens and duplicates an installed FreeDOS disk, then boots the copy before its attached ISO', async ({ page }) => {
+test('reopens and duplicates an installed FreeDOS disk, then exports and reimports a bootable disk', async ({ page }) => {
   test.setTimeout(240_000)
   await page.goto('/')
   await page.getByRole('button', { name: 'New machine' }).click()
@@ -82,4 +82,34 @@ test('reopens and duplicates an installed FreeDOS disk, then boots the copy befo
   await expect(display).toContainText('webcore saved this')
   await page.getByText('Runtime activity', { exact: true }).click()
   await expect(page.locator('.runtime-history')).toContainText('CPU executing · Hard disk first')
+
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByLabel('Machine console').getByRole('status')).toContainText('Paused')
+  const recovery = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download current disk' }).click()
+  expect((await recovery).suggestedFilename()).toContain('recovery.img')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByLabel('Machine console').getByRole('status')).toContainText('Stopped')
+
+  await page.getByRole('button', { name: 'Storage', exact: true }).click()
+  await page.getByLabel('Import disk file').setInputFiles({ name: 'invalid.img', mimeType: 'application/octet-stream', buffer: Buffer.alloc(512) })
+  await expect(page.getByRole('alert')).toContainText('exactly 64, 128, or 256 MiB')
+  const diskRow = page.locator('.setting-row').filter({ has: page.getByText('Persistent FreeDOS', { exact: true }) })
+  const downloaded = page.waitForEvent('download')
+  await diskRow.getByRole('button', { name: 'Export saved disk' }).click()
+  const image = test.info().outputPath('Restored FreeDOS.img')
+  await (await downloaded).saveAs(image)
+  await page.getByLabel('Import disk file').setInputFiles(image)
+  await expect(page.getByRole('status').filter({ hasText: 'Imported “Restored FreeDOS”' })).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Virtual machines', exact: true }).click()
+  const imported = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Restored FreeDOS', exact: true }) })
+  await imported.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(display).toContainText('Enter new date', { timeout: 45_000 })
+  await display.focus()
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText('Enter new time')
+  await page.keyboard.press('Enter')
+  await expect(display).toContainText(/C:\\>/)
+  await command('type persist.txt')
+  await expect(display).toContainText('webcore saved this')
 })

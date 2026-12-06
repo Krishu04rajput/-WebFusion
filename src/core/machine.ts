@@ -109,4 +109,9 @@ export class Machine {
   input(enabled: boolean) { this.guest?.input(enabled) }
   scale(multiplier: number) { this.guest?.scale(multiplier) }
   capturePointer() { return this.guest?.capturePointer() }
+
+  currentDisk() {
+    if (this.busy || this.session.phase !== 'Paused') throw new Error('Pause the machine before downloading its current disk.')
+    return this.guest?.currentDisk()
+  }
 }

@@ -19,6 +19,7 @@ export interface Guest {
   input(enabled: boolean): void
   scale(multiplier: number): void
   capturePointer(): Promise<void>
+  currentDisk(): Blob | undefined
 }
 
 export interface Engine {

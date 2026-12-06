@@ -24,6 +24,17 @@ const descriptions: Record<Page, string> = {
   Console: 'Guest VGA output and machine controls.',
 }
 
+function downloadDisk(image: Blob, name: string) {
+  const url = URL.createObjectURL(image)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${name.replace(/[^a-z0-9 _.-]/gi, '_')}.img`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export function Workspace() {
   const [page, setPage] = useState<Page>('Overview')
   const [profiles, setProfiles] = useState<Profile[]>([])
@@ -31,11 +42,13 @@ export function Workspace() {
   const [editing, setEditing] = useState<Profile>()
   const [consoleId, setConsoleId] = useState('')
   const [storage, setStorage] = useState<Awaited<ReturnType<typeof storageStatus>>>()
+  const [savedDisks, setSavedDisks] = useState<Awaited<ReturnType<typeof library.savedDisks>>>(new Map())
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [writing, setWriting] = useState(false)
   const [scale, setScale] = useState(1)
   const picker = useRef<HTMLInputElement>(null)
+  const diskPicker = useRef<HTMLInputElement>(null)
   const display = useRef<HTMLDivElement>(null)
   const session = useSyncExternalStore(machine.subscribe, machine.snapshot)
   const active = ['Starting', 'Running', 'Paused', 'Stopping'].includes(session.phase)
@@ -45,13 +58,19 @@ export function Workspace() {
   const report = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
 
   const refresh = async () => {
-    const [profiles, media] = await Promise.all([library.profiles(), library.media()])
+    const [profiles, media, disks] = await Promise.all([library.profiles(), library.media(), library.savedDisks()])
+    setSavedDisks(disks)
     setProfiles(profiles)
     setMedia(media)
     void storageStatus().then(setStorage).catch(() => setStorage(undefined))
   }
 
   useEffect(() => { void refresh().catch(report) }, [])
+  useEffect(() => {
+    if (page !== 'Storage') return
+    void library.savedDisks().then(setSavedDisks).catch(report)
+    void storageStatus().then(setStorage).catch(() => setStorage(undefined))
+  }, [page, session.phase])
   useEffect(() => {
     machine.input(false)
     if (!visibleGuest || page !== 'Console') return
@@ -76,6 +95,18 @@ export function Workspace() {
     } catch (error) {
       setNotice('')
       throw error
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const importDisk = async (file: File) => {
+    setWriting(true)
+    setNotice('')
+    try {
+      const profile = await library.importDisk(file, crypto.randomUUID())
+      await refresh()
+      setNotice(`Imported “${profile.name}” as a new machine.`)
     } finally {
       setWriting(false)
     }
@@ -196,10 +227,23 @@ export function Workspace() {
           setStorage(await storageStatus())
           setNotice(granted ? 'Persistent storage granted.' : 'The browser declined persistent storage.')
         })}>Request persistence</button>}</div>
-        <div className="section-head disk-heading"><h2>Virtual hard disks</h2></div>
-        {profiles.filter(profile => profile.diskMiB).map(profile => <div className="setting-row" key={profile.id}><div><strong>{profile.name}</strong><small>Local IDE disk</small></div><span>{profile.diskMiB} MiB</span></div>)}
-        {!profiles.some(profile => profile.diskMiB) && <div className="empty">Add a disk in machine configuration.</div>}
-        <p className="plain-note">Pause or stop the machine to save disk writes before closing this tab.</p>
+        <div className="section-head disk-heading"><h2>Virtual hard disks</h2><button className="btn" disabled={writing} onClick={() => diskPicker.current?.click()}>Import disk</button></div>
+        <input type="file" aria-label="Import disk file" accept=".img,.raw,.bin" ref={diskPicker} onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) perform(() => importDisk(file))
+        }} />
+        {profiles.filter(profile => profile.diskMiB).map(profile => {
+          const saved = savedDisks.get(profile.id)
+          return <div className="setting-row" key={profile.id}>
+            <div><strong>{profile.name}</strong><small>{profile.diskMiB} MiB IDE disk · {saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString()}` : saved ? 'Saved disk' : 'Empty disk'}</small></div>
+            <button className="btn" disabled={!saved || writing} onClick={() => perform(async () => {
+              downloadDisk(await library.exportDisk(profile), profile.name)
+            })}>Export saved disk</button>
+          </div>
+        })}
+        {!profiles.some(profile => profile.diskMiB) && <div className="empty">Import a disk or add one in machine configuration.</div>}
+        <p className="plain-note">Import a raw 64, 128, or 256 MiB disk to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
       {page === 'Performance' && <>
         <div className="setting-row"><div><strong>CPU execution</strong><small>v86 WebAssembly runs on the browser UI thread in this release.</small></div><span className="tag">{session.phase.toUpperCase()}</span></div>
@@ -218,6 +262,10 @@ export function Workspace() {
             {consoleId === session.id && active && <button className="btn" disabled={session.phase === 'Stopping'} onClick={() => perform(() => machine.stop())}>{session.phase === 'Starting' ? 'Cancel boot' : 'Stop'}</button>}
             {visibleGuest && <>
               <button className="btn" onClick={() => perform(() => machine.togglePause())}>{session.phase === 'Paused' ? 'Resume' : 'Pause'}</button>
+              {session.phase === 'Paused' && consoleProfile?.diskMiB && <button className="btn" onClick={() => perform(() => {
+                const disk = machine.currentDisk()
+                if (disk) downloadDisk(disk, `${consoleProfile.name} - recovery`)
+              })}>Download current disk</button>}
               <button className="btn" disabled={session.phase !== 'Running'} onClick={() => perform(() => machine.reset())}>Reset</button>
               <select aria-label="Display scale" value={scale} onChange={event => setScale(Number(event.target.value))}><option value={0.5}>50%</option><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select>
               <button className="btn" onClick={() => perform(async () => {
@@ -245,7 +293,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.3 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.4 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

@@ -1,4 +1,4 @@
-# WEBCORE V0.3
+# WEBCORE V0.4
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -49,3 +49,11 @@ Pause or stop before closing the tab to checkpoint guest disk writes. Disk sizes
 Use **Edit** to configure memory, ISO association, and boot order. Automatic mode prefers an attached ISO. Choose **Hard disk first** to boot an installed disk while keeping the ISO attached. The guest BIOS can try the other device if it cannot boot the first.
 
 Stop a machine before choosing **Duplicate**. The copy inherits its boot order, ISO association, memory allocation, and last saved virtual disk. Its disk can be changed or deleted independently. Open **Runtime activity** in the console to review recent events from the current browser session.
+
+## Back up or restore a disk
+
+Open **Storage** and choose **Export saved disk** to download a raw image of the most recent completed save. To restore it, choose **Import disk**. A 64, 128, or 256 MiB raw image opens as a new machine. The image contains guest disk data. ISO associations and VM settings are configured separately.
+
+If a disk save fails, the VM stays paused with its current changes still in memory. Free space and retry **Stop**, or choose **Download current disk** in the console before closing the tab. Importing the recovery image creates a separate machine.
+
+Disk images work as disk backups. Whole-VM snapshots require verified v86 state restoration and are outside this release.

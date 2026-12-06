@@ -21,3 +21,7 @@ Storage unit tests cover migration of a V0.1 database, checkpoint reopen, reject
 ## V0.3 machine management coverage
 
 The Chromium disk workflow duplicates an installed machine, attaches the installer ISO to the copy and selects **Hard disk first**. It checks that the copy boots the installed shell, reads the saved file, and records the configured boot priority in console activity. A storage unit test writes to a duplicate, deletes the original, and reopens the copy to verify separate disk ownership.
+
+## V0.4 disk transfer coverage
+
+The Chromium disk workflow downloads a paused machine's current image, rejects an invalid import, exports a saved FreeDOS disk, imports it as a new profile, and boots the imported disk to read a saved guest file. Unit tests cover the raw image size check, byte preservation, and low quota rejection before profile creation. The earlier stale-write test checks that a failed disk checkpoint preserves the committed image.

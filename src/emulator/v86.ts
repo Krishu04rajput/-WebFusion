@@ -116,6 +116,7 @@ export const v86Engine: Engine = {
       }
       return {
         run: () => runtime.run(),
+        currentDisk: () => disk ? new Blob([disk.image]) : undefined,
         pause: pauseAndSave,
         reset: () => runtime.restart(),
         destroy: async () => {

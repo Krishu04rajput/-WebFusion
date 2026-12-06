@@ -1,10 +1,12 @@
-import type { Profile } from '../core/profiles'
+import { validateProfile, type Profile } from '../core/profiles'
+import { diskImageSize, requireStorageSpace } from './disk-image'
 import type { IsoImage, IsoMetadata } from '../media/iso'
 
 interface DiskRecord {
   id: string
   image: Blob
   revision: number
+  savedAt?: number
 }
 
 export class Library {
@@ -52,7 +54,12 @@ export class Library {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, 'readwrite')
       tx.oncomplete = () => resolve()
-      tx.onabort = () => reject(tx.error ?? new Error('Local storage transaction was cancelled.'))
+      tx.onabort = () => {
+        const error = tx.error
+        reject(error?.name === 'QuotaExceededError'
+          ? new Error('Browser storage is full. Free local space and try again.', { cause: error })
+          : error ?? new Error('Local storage transaction was cancelled.'))
+      }
       try {
         update(tx)
       } catch (error) {
@@ -106,7 +113,7 @@ export class Library {
               return
             }
             profiles.add(duplicate)
-            if (record) disks.add({ id, image: record.image, revision: 1 })
+            if (record) disks.add({ id, image: record.image, revision: 1, savedAt: Date.now() })
             copy = duplicate
           }
         }
@@ -124,6 +131,30 @@ export class Library {
       tx.objectStore('profiles').delete(id)
       tx.objectStore('disks').delete(id)
     })
+  }
+
+  async importDisk(file: File, id: string): Promise<Profile> {
+    const diskMiB = diskImageSize(file)
+    const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 40) || 'Imported disk'
+    const profile = validateProfile({ id, name, os: 'Other 32-bit x86', ram: 32, isoId: '', diskMiB, bootOrder: 'disk' })
+    await requireStorageSpace(file.size)
+    await this.write(['profiles', 'disks'], tx => {
+      tx.objectStore('profiles').add(profile)
+      tx.objectStore('disks').add({ id, image: file, revision: 1, savedAt: Date.now() })
+    })
+    return profile
+  }
+
+  async exportDisk(profile: Profile): Promise<Blob> {
+    const disk = await this.read<DiskRecord | undefined>('disks', profile.id)
+    if (!disk) throw new Error('This machine has no saved disk image. Boot and save the disk before exporting.')
+    if (disk.image.size !== (profile.diskMiB ?? 0) * 1024 * 1024) throw new Error('The saved disk size does not match this machine.')
+    return disk.image
+  }
+
+  async savedDisks() {
+    const disks = await this.read<DiskRecord[]>('disks')
+    return new Map(disks.map(({ id, image, savedAt }) => [id, { bytes: image.size, savedAt }]))
   }
 
   async openDisk(profile: Profile) {
@@ -154,7 +185,7 @@ export class Library {
                   tx.abort()
                   return
                 }
-                disks.put({ id: profile.id, image: new Blob([image]), revision: revision + 1 })
+                disks.put({ id: profile.id, image: new Blob([image]), revision: revision + 1, savedAt: Date.now() })
               }
             }
           })
@@ -167,7 +198,8 @@ export class Library {
     }
   }
 
-  saveIso({ file, ...metadata }: IsoImage) {
+  async saveIso({ file, ...metadata }: IsoImage) {
+    await requireStorageSpace(file.size)
     return this.write(['media', 'files'], tx => {
       tx.objectStore('media').put(metadata)
       tx.objectStore('files').put({ id: metadata.id, file })
