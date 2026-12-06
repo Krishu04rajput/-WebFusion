@@ -4,7 +4,7 @@ Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser 
 
 ## Run locally
 
-Requires Node.js 22.12 or later.
+Requires Node.js 22.13+ or 24.x.
 
 ```sh
 npm ci
