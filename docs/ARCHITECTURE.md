@@ -29,3 +29,9 @@ A Web Lock protects the execution slot across tabs for the lifetime of a startin
 ## V0.6 isolated network
 
 The v86 adapter listens to the pinned NE2000 transmit event and delivers a response on the instance receive bus. The in-memory peer validates and answers ARP and IPv4 echo requests for a fixed two-address subnet. The peer uses no relay, browser network API, or cross-tab channel. An explicit machine setting enables it.
+
+## V0.7 guest devices
+
+The selected network adapter configures the v86 PCI device. Both adapters use the same private Ethernet peer when the isolated link is enabled. Legacy profiles keep NE2000 and disconnected networking unless already configured.
+
+v86 manages PC speaker and Sound Blaster 16 audio and its context lifecycle. The app inserts a muted master gain between the pinned v86 stereo mixer and the browser destination. The guest cannot change this gain. The console unmutes via a user gesture and uses a gain of 0.15.

@@ -6,6 +6,8 @@ export interface BootMedia {
 export interface BootOptions extends BootMedia {
   memoryMiB: number
   network: 'off' | 'isolated'
+  networkAdapter: 'ne2k' | 'virtio'
+  audio: boolean
   firstBootDevice: 'cdrom' | 'disk'
   display: HTMLElement
   signal: AbortSignal
@@ -22,6 +24,7 @@ export interface Guest {
   capturePointer(): Promise<void>
   currentDisk(): Blob | undefined
   instructionCount(): number
+  setAudioEnabled(enabled: boolean): Promise<void>
 }
 
 export interface Engine {

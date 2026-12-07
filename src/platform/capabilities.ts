@@ -3,6 +3,7 @@ export function capabilities() {
     WebAssembly: typeof WebAssembly !== 'undefined',
     'Wasm streaming compilation': typeof globalThis.WebAssembly?.compileStreaming === 'function',
     'Web Locks': typeof navigator.locks?.request === 'function',
+    'Web Audio': typeof AudioContext !== 'undefined',
     'Web Workers': typeof Worker !== 'undefined',
     IndexedDB: typeof indexedDB !== 'undefined',
     OPFS: typeof navigator.storage?.getDirectory === 'function',

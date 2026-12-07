@@ -48,7 +48,8 @@ export class Machine {
         const firstBootDevice = preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
-          memoryMiB: profile.ram, network: profile.network ?? 'off', firstBootDevice, ...devices, display, signal: abort.signal,
+          memoryMiB: profile.ram, network: profile.network ?? 'off', networkAdapter: profile.networkAdapter ?? 'ne2k',
+          audio: profile.audio === true, firstBootDevice, ...devices, display, signal: abort.signal,
           status: detail => this.update({ ...identity, phase: 'Starting', detail }),
         })
         abort.signal.throwIfAborted()
@@ -118,6 +119,7 @@ export class Machine {
   scale(multiplier: number) { this.guest?.scale(multiplier) }
   capturePointer() { return this.guest?.capturePointer() }
   instructionCount() { return this.guest?.instructionCount() }
+  setAudioEnabled(enabled: boolean) { return this.guest?.setAudioEnabled(enabled) }
 
   currentDisk() {
     if (this.busy || this.session.phase !== 'Paused') throw new Error('Pause the machine before downloading its current disk.')

@@ -15,6 +15,9 @@ export const guestCompatibility = {
   'Other 32-bit x86': 'Experimental. Check guest CPU and device requirements before importing media.',
 } as const
 
+export const networkAdapters = { ne2k: 'NE2000', virtio: 'VirtIO' } as const
+export type NetworkAdapter = keyof typeof networkAdapters
+
 export interface Profile {
   id: string
   name: string
@@ -24,6 +27,8 @@ export interface Profile {
   diskMiB?: number
   bootOrder?: BootOrder
   network?: 'off' | 'isolated'
+  networkAdapter?: NetworkAdapter
+  audio?: boolean
 }
 
 export function validateProfile(profile: Profile): Profile {
@@ -34,5 +39,6 @@ export function validateProfile(profile: Profile): Profile {
   if (profile.diskMiB !== undefined && !diskSizes.some(size => size === profile.diskMiB)) throw new Error('Choose a supported disk size.')
   if (profile.bootOrder !== undefined && !Object.hasOwn(bootOrderLabels, profile.bootOrder)) throw new Error('Choose a supported boot order.')
   if (profile.network !== undefined && profile.network !== 'off' && profile.network !== 'isolated') throw new Error('Choose a supported guest network.')
+  if (profile.networkAdapter !== undefined && !Object.hasOwn(networkAdapters, profile.networkAdapter)) throw new Error('Choose a supported network adapter.')
   return { ...profile, name }
 }

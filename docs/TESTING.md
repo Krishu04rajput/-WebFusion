@@ -35,3 +35,7 @@ V0.5's Firefox smoke test crashed while creating a browser page in the cloud run
 ## V0.6 network coverage
 
 The Chromium networking test boots the official FreeDOS LiveCD, loads its NE2000 packet driver at I/O port `0x300` and IRQ 10, and runs mTCP Ping using a static IPv4 address. It checks the isolated peer replies and that an unused address does not resolve. Unit tests exercise ARP and echo replies, malformed frames, and destinations outside the two configured endpoints.
+
+## V0.7 device coverage
+
+The Chromium device test uses FreeDOS DEBUG to check the selected VirtIO network controller's PCI vendor and device ID. It programs the guest PIT and PC speaker, then measures Web Audio output before unmuting, after unmuting, and after muting. The existing NE2000 test continues to verify guest ping. A VirtIO guest driver round trip and Sound Blaster PCM playback are outside this coverage.

@@ -11,8 +11,27 @@ async function download(url: string, signal: AbortSignal) {
   return response.arrayBuffer()
 }
 
+function attachAudioOutput(runtime: V86) {
+  // The pinned v86 mixer connects its stereo output directly to the destination.
+  const { speaker_adapter: speaker } = runtime as V86 & {
+    speaker_adapter?: { audio_context?: AudioContext; mixer?: { node_merger?: AudioNode } }
+  }
+  const context = speaker?.audio_context
+  const output = speaker?.mixer?.node_merger
+  if (!context || !output) throw new Error('The v86 guest sound mixer is unavailable.')
+  const gain = context.createGain()
+  gain.gain.value = 0
+  output.disconnect(context.destination)
+  output.connect(gain)
+  gain.connect(context.destination)
+  return async (enabled: boolean) => {
+    if (enabled) await context.resume()
+    gain.gain.setTargetAtTime(enabled ? 0.15 : 0, context.currentTime, 0.01)
+  }
+}
+
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, network, firstBootDevice, media, disk, display, signal, status }) {
+  async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, display, signal, status }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
     const root = `${import.meta.env.BASE_URL}emulator/`
@@ -71,7 +90,8 @@ export const v86Engine: Engine = {
             vga_memory_size: 4 * 1024 * 1024,
             boot_order: firstBootDevice === 'cdrom' ? 0x213 : 0x132,
             screen: { container: screen },
-            disable_speaker: true,
+            disable_speaker: !audio || typeof AudioContext === 'undefined',
+            net_device: { type: networkAdapter },
             autostart: false,
           })
         } catch (error) {
@@ -103,6 +123,8 @@ export const v86Engine: Engine = {
           })
         })
       }
+      // v86 owns the PC speaker, SB16 mixer and AudioContext lifecycle.
+      const setAudioEnabled = audio && typeof AudioContext !== 'undefined' ? attachAudioOutput(runtime) : undefined
       runtime.keyboard_set_enabled(false)
       runtime.mouse_set_enabled(false)
       display.replaceChildren(screen)
@@ -127,6 +149,10 @@ export const v86Engine: Engine = {
       }
       return {
         run: () => runtime.run(),
+        setAudioEnabled: async enabled => {
+          if (!setAudioEnabled) throw new Error('Guest sound is unavailable in this browser.')
+          await setAudioEnabled(enabled)
+        },
         instructionCount: () => runtime.get_instruction_counter(),
         currentDisk: () => disk ? new Blob([disk.image]) : undefined,
         pause: pauseAndSave,

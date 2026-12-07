@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Machine } from '../core/machine'
-import { bootOrderLabels, guestCompatibility, type Profile } from '../core/profiles'
+import { bootOrderLabels, guestCompatibility, networkAdapters, type Profile } from '../core/profiles'
 import { guestAddress, netmask, peerAddress } from '../emulator/isolated-network'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
@@ -49,6 +49,8 @@ export function Workspace() {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [writing, setWriting] = useState(false)
+  const [audioEnabled, setAudioEnabled] = useState(false)
+  const [audioPending, setAudioPending] = useState(false)
   const [scale, setScale] = useState(1)
   const picker = useRef<HTMLInputElement>(null)
   const diskPicker = useRef<HTMLInputElement>(null)
@@ -129,6 +131,7 @@ export function Workspace() {
     }
     openConsole(profile.id)
     setScale(1)
+    setAudioEnabled(false)
     perform(() => machine.start(profile, async () => {
       const disk = await library.openDisk(profile)
       if (!profile.isoId) return { disk }
@@ -256,7 +259,7 @@ export function Workspace() {
         {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
       </>}
       <section hidden={page !== 'Console'} aria-label="Machine console">
-        {consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated NE2000 link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
+        {consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
         {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
@@ -270,6 +273,17 @@ export function Workspace() {
                 if (disk) downloadDisk(disk, `${consoleProfile.name} - recovery`)
               })}>Download current disk</button>}
               <button className="btn" disabled={session.phase !== 'Running'} onClick={() => perform(() => machine.reset())}>Reset</button>
+              {consoleProfile?.audio && <button className="btn" disabled={!support['Web Audio'] || session.phase !== 'Running' || audioPending} onClick={() => {
+                setAudioPending(true)
+                perform(async () => {
+                  try {
+                    await machine.setAudioEnabled(!audioEnabled)
+                    setAudioEnabled(!audioEnabled)
+                  } finally {
+                    setAudioPending(false)
+                  }
+                })
+              }}>{!support['Web Audio'] ? 'Sound unavailable' : audioEnabled ? 'Mute sound' : 'Unmute sound'}</button>}
               <select aria-label="Display scale" value={scale} onChange={event => setScale(Number(event.target.value))}><option value={0.5}>50%</option><option value={1}>100%</option><option value={1.5}>150%</option><option value={2}>200%</option></select>
               <button className="btn" onClick={() => perform(async () => {
                 if (!display.current?.requestFullscreen) throw new Error('Fullscreen is unavailable in this browser.')
@@ -296,7 +310,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.6 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.7 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

@@ -6,3 +6,4 @@
 - V0.4 — Disk import/export and verified snapshot support where available.
 - V0.5 — Cross-browser performance and resource limits.
 - V0.6 — Optional isolated NE2000 link with an in-browser IPv4 ping peer.
+- V0.7 — Guest speaker and Sound Blaster audio output, selectable NE2000 and VirtIO network adapters.

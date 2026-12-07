@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { bootOrderLabels, diskSizes, guestMemoryOptions, validateProfile, type BootOrder, type Profile } from '../core/profiles'
+import { bootOrderLabels, diskSizes, guestMemoryOptions, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
 import { deviceResources, memoryAdvisory } from '../platform/resources'
 import type { IsoMetadata } from '../media/iso'
 
@@ -50,6 +50,20 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
           <option value="isolated">Isolated test link</option>
         </select>
         <p>Use a guest Ethernet driver and static IPv4 settings to reach the browser-local ping peer.</p>
+      </div>
+      <div className="field">
+        <label htmlFor="network-adapter">Network adapter</label>
+        <select id="network-adapter" value={draft.networkAdapter ?? 'ne2k'} onChange={event => setDraft({ ...draft, networkAdapter: event.target.value as Profile['networkAdapter'] })}>
+          {Object.entries(networkAdapters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <p>Use NE2000 for FreeDOS. VirtIO requires a guest driver.</p>
+      </div>
+      <div className="field">
+        <label htmlFor="guest-audio">Guest sound</label>
+        <select id="guest-audio" value={draft.audio ? 'on' : 'off'} onChange={event => setDraft({ ...draft, audio: event.target.value === 'on' })}>
+          <option value="off">Off</option>
+          <option value="on">PC speaker and Sound Blaster 16</option>
+        </select>
       </div>
       <input type="file" accept=".iso" ref={picker} onChange={async event => {
         const file = event.target.files?.[0]

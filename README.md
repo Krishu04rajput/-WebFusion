@@ -1,4 +1,4 @@
-# WEBCORE V0.6
+# WEBCORE V0.7
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -76,3 +76,9 @@ Edit a machine and set **Guest networking** to **Isolated test link** before sta
 | Gateway and DNS | Leave blank |
 
 The peer answers ARP and IPv4 ping within the current VM session. It provides no internet access, host network access, or communication with other machines. Existing profiles open with their network disconnected.
+
+## Guest sound and network adapters
+
+In machine settings, enable **Guest sound** to connect v86's PC speaker and Sound Blaster 16 output to Web Audio. The console starts muted. Choose **Unmute sound** to allow playback. Sound Blaster software may need a guest driver or its own sound settings.
+
+Select **NE2000** for FreeDOS or another guest with an NE2000 driver. Select **VirtIO** for a guest with a VirtIO network driver. Adapter choice controls the emulated hardware. **Guest networking** controls whether it connects to the browser-local ping peer.
