@@ -5,6 +5,7 @@ export interface BootMedia {
 
 export interface BootOptions extends BootMedia {
   memoryMiB: number
+  network: 'off' | 'isolated'
   firstBootDevice: 'cdrom' | 'disk'
   display: HTMLElement
   signal: AbortSignal

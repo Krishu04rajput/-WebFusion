@@ -5,4 +5,4 @@
 - V0.3 — Expanded profile controls and compatibility diagnostics.
 - V0.4 — Disk import/export and verified snapshot support where available.
 - V0.5 — Cross-browser performance and resource limits.
-- V0.6 — Investigate isolated guest networking.
+- V0.6 — Optional isolated NE2000 link with an in-browser IPv4 ping peer.

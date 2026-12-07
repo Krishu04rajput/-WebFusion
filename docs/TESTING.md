@@ -31,3 +31,7 @@ The Chromium disk workflow downloads a paused machine's current image, rejects a
 The Chromium boot test samples the guest instruction counter, checks another tab cannot start a guest while the first holds a Web Lock, and boots from the second tab after the first stops. The disk workflow checks that starts in the same page reuse compiled WebAssembly. Unit tests cover counter wrap and device memory advisories.
 
 V0.5's Firefox smoke test crashed while creating a browser page in the cloud runner. The WebKit smoke test lacked host libraries. Those runs do not establish Firefox, Safari, or iPadOS compatibility.
+
+## V0.6 network coverage
+
+The Chromium networking test boots the official FreeDOS LiveCD, loads its NE2000 packet driver at I/O port `0x300` and IRQ 10, and runs mTCP Ping using a static IPv4 address. It checks the isolated peer replies and that an unused address does not resolve. Unit tests exercise ARP and echo replies, malformed frames, and destinations outside the two configured endpoints.

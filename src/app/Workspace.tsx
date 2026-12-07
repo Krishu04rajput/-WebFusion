@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Machine } from '../core/machine'
 import { bootOrderLabels, guestCompatibility, type Profile } from '../core/profiles'
+import { guestAddress, netmask, peerAddress } from '../emulator/isolated-network'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
 import type { IsoMetadata } from '../media/iso'
@@ -204,7 +205,7 @@ export function Workspace() {
             <section className="section"><div className="section-head"><h2>Resource usage</h2></div>
               {[['Guest memory allocated', active && session.ram ? `${session.ram} MiB` : '0 MiB'], ['Host CPU', 'Unavailable'], ['Origin storage', formatBytes(storage?.estimate?.usage)]].map(([label, value]) => <div className="resource" key={label}><div className="resource-top"><span>{label}</span><b>{value}</b></div></div>)}
             </section>
-            <section className="section"><div className="section-head"><h2>System status</h2><span className="section-note">DIAGNOSTICS</span></div><div className="activity">{session.detail}<br />WebAssembly · {support.WebAssembly ? 'available' : 'unavailable'}<br />ISO validation · {support['Web Workers'] ? 'worker' : 'main thread'}<br />Networking · disabled</div></section>
+            <section className="section"><div className="section-head"><h2>System status</h2><span className="section-note">DIAGNOSTICS</span></div><div className="activity">{session.detail}<br />WebAssembly · {support.WebAssembly ? 'available' : 'unavailable'}<br />ISO validation · {support['Web Workers'] ? 'worker' : 'main thread'}<br />Networking · {active && profiles.find(profile => profile.id === session.id)?.network === 'isolated' ? 'isolated test link' : 'disconnected'}</div></section>
           </div>
         </div>
       </>}
@@ -251,10 +252,11 @@ export function Workspace() {
       {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Settings' && <>
         {Object.entries(guestCompatibility).map(([guest, detail]) => <div key={guest} className="setting-row"><div><strong>{guest}</strong><small>{detail}</small></div></div>)}
-        <div className="setting-row"><strong>Guest networking</strong><span className="tag">DISABLED</span></div>
+        <div className="setting-row"><div><strong>Guest networking</strong><small>Disconnected by default. Enable an isolated test link per machine.</small></div><span className="tag">LOCAL ONLY</span></div>
         {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
       </>}
       <section hidden={page !== 'Console'} aria-label="Machine console">
+        {consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated NE2000 link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
         {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
@@ -294,7 +296,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.5 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.6 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

@@ -2,6 +2,7 @@ import type { V86, V86Image } from 'v86'
 import wasmUrl from 'v86/build/v86.wasm?url'
 import fallbackUrl from 'v86/build/v86-fallback.wasm?url'
 import type { Engine } from './engine'
+import { replyToFrame } from './isolated-network'
 import { loadRuntime } from './wasm'
 
 async function download(url: string, signal: AbortSignal) {
@@ -11,7 +12,7 @@ async function download(url: string, signal: AbortSignal) {
 }
 
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, firstBootDevice, media, disk, display, signal, status }) {
+  async boot({ memoryMiB, network, firstBootDevice, media, disk, display, signal, status }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
     const root = `${import.meta.env.BASE_URL}emulator/`
@@ -90,6 +91,18 @@ export const v86Engine: Engine = {
         instance.add_listener('download-error', ({ file_name }) => fail(new Error(`v86 could not read ${file_name}.`)))
       })
       signal.throwIfAborted()
+      if (network === 'isolated') {
+        // The pinned starter exposes TX as an event. Its instance bus is the matching RX path.
+        const { bus } = runtime as V86 & { bus?: { send(event: string, frame: Uint8Array): void } }
+        if (typeof bus?.send !== 'function') throw new Error('The v86 isolated Ethernet interface is unavailable.')
+        runtime.add_listener('net0-send', frame => {
+          const reply = replyToFrame(frame)
+          // Deliver after v86 finishes the synchronous NE2000 transmit.
+          if (reply) queueMicrotask(() => {
+            if (runtime.is_running()) bus.send('net0-receive', reply)
+          })
+        })
+      }
       runtime.keyboard_set_enabled(false)
       runtime.mouse_set_enabled(false)
       display.replaceChildren(screen)

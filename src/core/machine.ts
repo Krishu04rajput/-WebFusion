@@ -48,7 +48,7 @@ export class Machine {
         const firstBootDevice = preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
-          memoryMiB: profile.ram, firstBootDevice, ...devices, display, signal: abort.signal,
+          memoryMiB: profile.ram, network: profile.network ?? 'off', firstBootDevice, ...devices, display, signal: abort.signal,
           status: detail => this.update({ ...identity, phase: 'Starting', detail }),
         })
         abort.signal.throwIfAborted()

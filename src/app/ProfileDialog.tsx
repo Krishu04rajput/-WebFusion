@@ -43,6 +43,14 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         </select>
         <p>Automatic prefers an attached ISO. The BIOS can try the other device if the first cannot boot.</p>
       </div>
+      <div className="field">
+        <label htmlFor="guest-network">Guest networking</label>
+        <select id="guest-network" value={draft.network ?? 'off'} onChange={event => setDraft({ ...draft, network: event.target.value as Profile['network'] })}>
+          <option value="off">Disconnected</option>
+          <option value="isolated">Isolated test link</option>
+        </select>
+        <p>Use a guest Ethernet driver and static IPv4 settings to reach the browser-local ping peer.</p>
+      </div>
       <input type="file" accept=".iso" ref={picker} onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''

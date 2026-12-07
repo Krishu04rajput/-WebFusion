@@ -23,6 +23,7 @@ export interface Profile {
   isoId: string
   diskMiB?: number
   bootOrder?: BootOrder
+  network?: 'off' | 'isolated'
 }
 
 export function validateProfile(profile: Profile): Profile {
@@ -32,5 +33,6 @@ export function validateProfile(profile: Profile): Profile {
   if (!Object.hasOwn(guestCompatibility, profile.os)) throw new Error('Choose a supported x86 profile.')
   if (profile.diskMiB !== undefined && !diskSizes.some(size => size === profile.diskMiB)) throw new Error('Choose a supported disk size.')
   if (profile.bootOrder !== undefined && !Object.hasOwn(bootOrderLabels, profile.bootOrder)) throw new Error('Choose a supported boot order.')
+  if (profile.network !== undefined && profile.network !== 'off' && profile.network !== 'isolated') throw new Error('Choose a supported guest network.')
   return { ...profile, name }
 }

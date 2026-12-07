@@ -1,4 +1,4 @@
-# WEBCORE V0.5
+# WEBCORE V0.6
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -63,3 +63,16 @@ Disk images work as disk backups. Whole-VM snapshots require verified v86 state 
 **Performance** shows the running guest's measured instruction rate, configured RAM, and browser-reported device hints. **Settings** lists available browser features and guest compatibility. Memory advisories use the browser's approximate device memory when it is exposed. v86 still runs on the UI thread.
 
 WEBCORE uses Web Locks to allow one active guest across tabs on the same origin. With no Web Locks API, each tab still allows one active guest. Stop a machine to release its slot.
+
+## Try the isolated guest network
+
+Edit a machine and set **Guest networking** to **Isolated test link** before starting it. Configure the guest's NE2000-compatible Ethernet driver and use the following static IPv4 settings.
+
+| Setting | Value |
+| --- | --- |
+| Guest address | `192.168.86.2` |
+| Netmask | `255.255.255.0` |
+| Local ping peer | `192.168.86.1` |
+| Gateway and DNS | Leave blank |
+
+The peer answers ARP and IPv4 ping within the current VM session. It provides no internet access, host network access, or communication with other machines. Existing profiles open with their network disconnected.
