@@ -69,3 +69,7 @@ Run `bash scripts/x64-linux-fixture.sh`, `npm run build`, and `npm run test:e2e 
 The final production build passed the Chromium checks for Debian boot and unavailable-runtime recovery, the 64-bit CPU probe, engine preference persistence, and FreeDOS execution and cross-tab slot coordination. An initial focused FreeDOS run used a temporary configuration with a 30-second test limit and timed out during reset. The run passed with the repository's 120-second test limit. Firefox could not launch its temporary profile and WebKit lacked host libraries.
 
 The main Chromium regression suite passed all 14 tests. The unit suite passed all 30 tests. TypeScript, lint, and the production build passed.
+
+## V0.11 Ubuntu x64 shell
+
+Prepare both optional runtime assets with `bash scripts/x64-linux-fixture.sh` and `bash scripts/x64-ubuntu-fixture.sh`. Build with `npm run build` and run `npm run test:e2e -- --project=chromium tests/e2e/ubuntu.spec.ts`. Chromium reached the Ubuntu Base 26.04.1 LTS prompt in about 90 seconds, displayed the release metadata from inside the Ubuntu filesystem, and ran `dpkg --print-architecture` with output `amd64`. The checks exercise Ubuntu userspace and the emulated Linux serial link. A separate unit test checks retry, acknowledgement, framing and completion.
