@@ -103,7 +103,7 @@ test('grows a saved disk sparsely to 32 GiB and preserves both old and new secto
 
 test('restores a complete machine into a new profile and rejects truncated backups', async () => {
   const storage = new Library('test-backup')
-  const owner: Profile = { ...profile, isoId: '', diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk' }
+  const owner: Profile = { ...profile, isoId: '', diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk', engine: 'x86', firmware: 'BIOS' }
   await storage.saveProfile(owner)
   const disk = (await storage.openDisk(owner))!
   await disk.write(0, Uint8Array.of(37))
@@ -112,7 +112,7 @@ test('restores a complete machine into a new profile and rejects truncated backu
   await expect(storage.importMachine(backup.slice(0, -1), 'bad')).rejects.toThrow('incomplete')
   await storage.importMachine(backup, 'restored')
   const restored = (await storage.profiles()).find(item => item.id === 'restored')!
-  expect(restored).toMatchObject({ diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk' })
+  expect(restored).toMatchObject({ diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk', engine: 'x86', firmware: 'BIOS' })
   expect(await (await storage.openDisk(restored))!.read(0, 1)).toEqual(Uint8Array.of(37))
 })
 
