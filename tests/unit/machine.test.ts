@@ -23,3 +23,25 @@ test('cancelling during media lookup returns to stopped without initializing the
   expect(called).toBe(false)
   expect(machine.snapshot().phase).toBe('Stopped')
 })
+
+test('passes explicit CD and disk priority to the engine', async () => {
+  const priorities: string[] = []
+  const engine: Engine = { boot: async options => {
+    priorities.push(options.firstBootDevice)
+    throw new Error('Stub initialization')
+  } }
+  const machine = new Machine(engine)
+  for (const bootOrder of ['auto', 'cdrom', 'disk'] as const) {
+    await machine.start({ ...profile, bootOrder }, load, display)
+  }
+  expect(priorities).toEqual(['cdrom', 'cdrom', 'disk'])
+})
+
+test('rejects missing boot devices before initializing the engine', async () => {
+  let called = false
+  const engine: Engine = { boot: async () => { called = true; throw new Error('Unexpected boot') } }
+  const machine = new Machine(engine)
+  await machine.start(profile, async () => ({}), display)
+  expect(machine.snapshot()).toMatchObject({ phase: 'Error', detail: 'Missing boot device.' })
+  expect(called).toBe(false)
+})

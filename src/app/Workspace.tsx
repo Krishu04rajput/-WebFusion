@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { diagnose } from '../core/diagnostics'
 import { Machine } from '../core/machine'
-import { bootOrderLabels, guestCompatibility, networkAdapters, type Profile } from '../core/profiles'
+import { bootOrderLabels, guestCompatibility, guestRequirements, networkAdapters, type Profile } from '../core/profiles'
 import { guestAddress, netmask, peerAddress } from '../emulator/isolated-network'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
-import type { IsoMetadata } from '../media/iso'
+import { inspectBootCatalog, type IsoMetadata } from '../media/iso'
 import { capabilities, formatBytes, storageStatus } from '../platform/capabilities'
 import { deviceResources, memoryAdvisory } from '../platform/resources'
 import { Library } from '../storage/library'
@@ -27,11 +28,11 @@ const descriptions: Record<Page, string> = {
   Console: 'Guest VGA output and machine controls.',
 }
 
-function downloadDisk(image: Blob, name: string) {
+function downloadDisk(image: Blob, name: string, extension = 'img') {
   const url = URL.createObjectURL(image)
   const link = document.createElement('a')
   link.href = url
-  link.download = `${name.replace(/[^a-z0-9 _.-]/gi, '_')}.img`
+  link.download = `${name.replace(/[^a-z0-9 _.-]/gi, '_')}.${extension}`
   document.body.append(link)
   link.click()
   link.remove()
@@ -53,6 +54,7 @@ export function Workspace() {
   const [audioPending, setAudioPending] = useState(false)
   const [scale, setScale] = useState(1)
   const picker = useRef<HTMLInputElement>(null)
+  const backupPicker = useRef<HTMLInputElement>(null)
   const diskPicker = useRef<HTMLInputElement>(null)
   const display = useRef<HTMLDivElement>(null)
   const session = useSyncExternalStore(machine.subscribe, machine.snapshot)
@@ -94,10 +96,10 @@ export function Workspace() {
     setNotice(`Validating ${file.name}…`)
     try {
       const { file: data, ...metadata } = await importIso(file)
-      await library.saveIso({ ...metadata, file: data })
+      const saved = await library.saveIso({ ...metadata, file: data })
       await refresh()
-      setNotice(`Imported ${metadata.name}`)
-      return metadata
+      setNotice(saved.id === metadata.id ? `Imported ${saved.name}` : `Already in library · ${saved.name}`)
+      return saved
     } catch (error) {
       setNotice('')
       throw error
@@ -138,10 +140,13 @@ export function Workspace() {
       const stored = await library.file(profile.isoId)
       const iso = media.find(item => item.id === profile.isoId)
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
-      if (iso.guest === 'Tiny Core Linux 11.0' && !disk) {
+      const file = new File([stored.file], iso.name)
+      const compatibility = iso.compatibility ?? (await inspectBootCatalog(file)).compatibility
+      if (compatibility === 'UNSUPPORTED') throw new Error('Unsupported boot firmware. Attach an ISO with a default x86 BIOS boot entry.')
+      if (iso.guest === 'Tiny Core Linux 11.0' && !disk && profile.bootOrder !== 'cdrom') {
         return { liveDisk: await stored.file.arrayBuffer() }
       }
-      return { media: new File([stored.file], iso.name), disk }
+      return { media: file, disk }
     }, display.current!))
   }
 
@@ -164,6 +169,9 @@ export function Workspace() {
             setWriting(false)
           }
         })}>Duplicate</button>
+        <button className="inline-btn" disabled={current || writing} onClick={() => perform(async () => {
+          downloadDisk(await library.exportMachine(profile), profile.name, 'webcore')
+        })}>Export machine</button>
         <button className="inline-btn" disabled={current || writing} onClick={() => {
           if (window.confirm(`Delete “${profile.name}” and its virtual disk?`)) perform(async () => { await library.removeProfile(profile.id); await refresh() })
         }}>Delete</button>
@@ -223,8 +231,8 @@ export function Workspace() {
       </div>}
       {page === 'ISO library' && <>
         {!media.length && <div className="empty">No ISO images imported.</div>}
-        {media.map(iso => <div className="iso-row" key={iso.id}><div><strong>{iso.name}</strong><small>{formatBytes(iso.size)} · {iso.type} · {profiles.filter(profile => profile.isoId === iso.id).map(profile => profile.name).join(', ') || 'Unattached'}</small></div>
-          <div className="actions"><span className="tag local">VALIDATED</span><button className="inline-btn" disabled={writing || (active && profiles.some(profile => profile.isoId === iso.id && profile.id === session.id))} onClick={() => {
+        {media.map(iso => <div className="iso-row" key={iso.id}><div><strong>{iso.name}</strong><small>{formatBytes(iso.size)} · {iso.type} · {iso.architecture ?? 'Architecture unknown'} · {profiles.filter(profile => profile.isoId === iso.id).map(profile => profile.name).join(', ') || 'Unattached'}</small></div>
+          <div className="actions"><span className={`tag ${iso.compatibility === 'SUPPORTED' ? 'local' : ''}`}>{iso.compatibility ?? 'EXPERIMENTAL'}</span><button className="inline-btn" disabled={writing || (active && profiles.some(profile => profile.isoId === iso.id && profile.id === session.id))} onClick={() => {
             if (window.confirm(`Remove “${iso.name}” from the library and detach it from profiles?`)) perform(async () => { await library.removeIso(iso.id); await refresh() })
           }}>Remove</button></div>
         </div>)}
@@ -237,6 +245,24 @@ export function Workspace() {
           setStorage(await storageStatus())
           setNotice(granted ? 'Persistent storage granted.' : 'The browser declined persistent storage.')
         })}>Request persistence</button>}</div>
+        <div className="setting-row"><div><strong>Machine backups</strong><small>Restore a profile, saved disk and attached ISO into a new machine.</small></div>
+          <button className="btn" disabled={writing} onClick={() => backupPicker.current?.click()}>Import machine</button>
+          <input type="file" aria-label="Import machine backup" accept=".webcore" ref={backupPicker} onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            perform(async () => {
+              setWriting(true)
+              try {
+                const name = await library.importMachine(file, crypto.randomUUID())
+                await refresh()
+                setNotice(`Restored “${name}” as a new machine.`)
+              } finally {
+                setWriting(false)
+              }
+            })
+          }} />
+        </div>
         <div className="section-head disk-heading"><h2>Virtual hard disks</h2><button className="btn" disabled={writing} onClick={() => diskPicker.current?.click()}>Import disk</button></div>
         <input type="file" aria-label="Import disk file" accept=".img,.raw,.bin" ref={diskPicker} onChange={event => {
           const file = event.target.files?.[0]
@@ -246,22 +272,34 @@ export function Workspace() {
         {profiles.filter(profile => profile.diskMiB).map(profile => {
           const saved = savedDisks.get(profile.id)
           return <div className="setting-row" key={profile.id}>
-            <div><strong>{profile.name}</strong><small>{profile.diskMiB} MiB IDE disk · {saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString()}` : saved ? 'Saved disk' : 'Empty disk'}</small></div>
+            <div><strong>{profile.name}</strong><small>{profile.diskMiB} MiB IDE disk · {formatBytes(saved?.bytes ?? 0)} stored · {saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString()}` : saved ? 'Saved disk' : 'Empty disk'}</small></div>
+            <div className="actions">
+            <button className="btn" disabled={writing || (active && session.id === profile.id)} onClick={() => {
+              const value = window.prompt('New disk capacity in MiB (maximum 32768)', String(profile.diskMiB))
+              if (value !== null && window.confirm(`Grow the virtual disk to ${value} MiB? The guest partitions will retain their existing sizes.`)) {
+                perform(async () => { await library.growDisk(profile, Number(value)); await refresh() })
+              }
+            }}>Grow disk</button>
             <button className="btn" disabled={!saved || writing} onClick={() => perform(async () => {
               downloadDisk(await library.exportDisk(profile), profile.name)
             })}>Export saved disk</button>
+            </div>
           </div>
         })}
         {!profiles.some(profile => profile.diskMiB) && <div className="empty">Import a disk or add one in machine configuration.</div>}
-        <p className="plain-note">Import a raw 64, 128, or 256 MiB disk to create a new machine. Pause or stop to save changes before exporting a disk.</p>
+        <p className="plain-note">Import a sector-aligned raw image up to 32 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Settings' && <>
-        {Object.entries(guestCompatibility).map(([guest, detail]) => <div key={guest} className="setting-row"><div><strong>{guest}</strong><small>{detail}</small></div></div>)}
+        {Object.entries(guestCompatibility).map(([guest, detail]) => {
+          const requirements = guestRequirements[guest as keyof typeof guestRequirements]
+          return <div key={guest} className="setting-row"><div><strong>{guest}</strong><small>{detail}</small><small>{requirements.capability} · RAM {requirements.minimumRam} MiB minimum / {requirements.ram} MiB recommended · Disk {requirements.minimumDisk} MiB minimum / {requirements.disk} MiB recommended</small></div></div>
+        })}
         <div className="setting-row"><div><strong>Guest networking</strong><small>Disconnected by default. Enable an isolated test link per machine.</small></div><span className="tag">LOCAL ONLY</span></div>
         {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
       </>}
       <section hidden={page !== 'Console'} aria-label="Machine console">
+        {consoleProfile && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
         {consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
         {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         <div className="setting-row console-toolbar">
@@ -297,6 +335,7 @@ export function Workspace() {
                 display.current?.focus()
                 await machine.capturePointer()
               })}>Capture pointer</button>
+              <button className="btn" onClick={() => document.exitPointerLock?.()}>Release pointer</button>
             </>}
           </div>
         </div>
@@ -306,6 +345,13 @@ export function Workspace() {
       {page === 'Console' && consoleProfile && consoleId === session.id && session.activity.length > 0 && (
         <details className="activity runtime-history">
           <summary>Runtime activity</summary>
+          {((session.phase === 'Error' || session.phase === 'Paused') && session.detail !== 'CPU paused') && (() => {
+            const diagnostic = diagnose(session.detail)
+            return <p><strong>{diagnostic.title}</strong> · {diagnostic.details} {diagnostic.action}</p>
+          })()}
+          <button className="btn" onClick={() => downloadDisk(new Blob([JSON.stringify({
+            activity: session.activity, diagnostic: diagnose(session.detail),
+          }, null, 2)], { type: 'application/json' }), 'webcore-runtime', 'json')}>Export diagnostics</button>
           <ol>
             {session.activity.map((entry, index) => (
               <li key={index}><time dateTime={new Date(entry.time).toISOString()}>{new Date(entry.time).toLocaleTimeString()}</time> · {entry.phase} · {entry.detail}</li>

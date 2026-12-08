@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { bootOrderLabels, diskSizes, guestCompatibility, guestMemoryOptions, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
+import { bootOrderLabels, diskSizes, guestCompatibility, guestMemoryOptions, guestRequirements, maximumDiskMiB, maximumRamMiB, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
 import { isLiveGuest, liveGuestPresets, type LiveGuest } from '../core/guest-presets'
-import { deviceResources, memoryAdvisory } from '../platform/resources'
+import { browserRamBudget, deviceResources, memoryAdvisory } from '../platform/resources'
 import type { IsoMetadata } from '../media/iso'
 
 interface Props {
@@ -16,6 +16,11 @@ interface Props {
 
 export function ProfileDialog({ profile, existing, media, disabled, onImport, onSave, onClose }: Props) {
   const [draft, setDraft] = useState(profile)
+  const [customRam, setCustomRam] = useState(false)
+  const [customDisk, setCustomDisk] = useState(false)
+  const { memoryGiB } = deviceResources()
+  const ramBudget = browserRamBudget(memoryGiB)
+  const requirements = guestRequirements[draft.os]
   const advisory = memoryAdvisory(deviceResources().memoryGiB, draft.ram, draft.diskMiB)
   const suggestedGuest = media.find(iso => iso.id === draft.isoId)?.guest
   const applyPreset = (guest: LiveGuest) => setDraft(current => ({ ...current, os: guest, ram: liveGuestPresets[guest].ram, bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off' }))
@@ -40,13 +45,37 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         if (isLiveGuest(os)) applyPreset(os)
         else setDraft({ ...draft, os })
       }}>{Object.keys(guestCompatibility).map(os => <option key={os}>{os}</option>)}</select></div>
-      <div className="field"><label htmlFor="guest-memory">Memory</label><select id="guest-memory" value={draft.ram} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })}>{guestMemoryOptions.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
+      <div className="field">
+        <label htmlFor="guest-memory">Memory</label>
+        <select id="guest-memory" value={customRam ? 'custom' : draft.ram} onChange={event => {
+          setCustomRam(event.target.value === 'custom')
+          if (event.target.value !== 'custom') setDraft({ ...draft, ram: Number(event.target.value) })
+        }}>
+          {[...new Set([...guestMemoryOptions, draft.ram])].filter(size => size > 0).sort((a, b) => a - b).map(size => <option key={size} value={size} disabled={size > ramBudget}>{size} MiB</option>)}
+          <option value="custom">Custom memory</option>
+        </select>
+        {customRam && <label>Custom memory (MiB)<input type="number" required min={1} max={ramBudget} step={1} value={draft.ram || ''} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })} /></label>}
+        <p>v86 maximum {maximumRamMiB} MiB. This session’s budget is {ramBudget} MiB{memoryGiB === undefined ? ' because this browser does not report device memory' : ' based on the browser’s device memory estimate'}. For this preset, plan for at least {requirements.minimumRam} MiB; {requirements.ram} MiB recommended.</p>
+      </div>
       <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
       {suggestedGuest && <div className="field">
         <p>{suggestedGuest} image identified · {liveGuestPresets[suggestedGuest].status}</p>
         <button className="btn" type="button" onClick={() => applyPreset(suggestedGuest)}>Use suggested preset</button>
       </div>}
-      <div className="field"><label htmlFor="virtual-disk">Virtual hard disk</label><select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={draft.diskMiB ?? 0} onChange={event => setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })}><option value={0}>No virtual disk</option>{diskSizes.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
+      <div className="field">
+        <label htmlFor="virtual-disk">Virtual hard disk</label>
+        <select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={customDisk ? 'custom' : draft.diskMiB ?? 0} onChange={event => {
+          setCustomDisk(event.target.value === 'custom')
+          if (event.target.value !== 'custom') setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })
+        }}>
+          <option value={0}>No virtual disk</option>
+          {[...new Set([...diskSizes, draft.diskMiB ?? 0])].filter(Boolean).sort((a, b) => a - b).map(size => <option key={size} value={size}>{size >= 1024 ? `${size / 1024} GiB` : `${size} MiB`}</option>)}
+          <option value="custom">Custom capacity</option>
+        </select>
+        {customDisk && <label>Custom disk capacity (MiB)<input type="number" required min={1} max={maximumDiskMiB} step={1} value={draft.diskMiB ?? ''} onChange={event => setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })} /></label>}
+        {requirements.minimumDisk > 0 && <p>Installation planning minimum {requirements.minimumDisk} MiB; {requirements.disk} MiB recommended.</p>}
+        {Boolean(profile.diskMiB) && <p>Grow this disk from Storage while its machine is stopped.</p>}
+      </div>
       <div className="field">
         <label htmlFor="boot-order">Boot order</label>
         <select id="boot-order" value={draft.bootOrder ?? 'auto'} onChange={event => setDraft({ ...draft, bootOrder: event.target.value as BootOrder })}>
@@ -56,7 +85,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       </div>
       <div className="field">
         <label htmlFor="guest-network">Guest networking</label>
-        <select id="guest-network" value={draft.network ?? 'off'} onChange={event => setDraft({ ...draft, network: event.target.value as Profile['network'] })}>
+        <select id="guest-network" disabled={draft.networkAdapter === 'none'} value={draft.network ?? 'off'} onChange={event => setDraft({ ...draft, network: event.target.value as Profile['network'] })}>
           <option value="off">Disconnected</option>
           <option value="isolated">Isolated test link</option>
         </select>
@@ -64,7 +93,10 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       </div>
       <div className="field">
         <label htmlFor="network-adapter">Network adapter</label>
-        <select id="network-adapter" value={draft.networkAdapter ?? 'ne2k'} onChange={event => setDraft({ ...draft, networkAdapter: event.target.value as Profile['networkAdapter'] })}>
+        <select id="network-adapter" value={draft.networkAdapter ?? 'ne2k'} onChange={event => {
+          const networkAdapter = event.target.value as Profile['networkAdapter']
+          setDraft({ ...draft, networkAdapter, network: networkAdapter === 'none' ? 'off' : draft.network })
+        }}>
           {Object.entries(networkAdapters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <p>Use NE2000 for FreeDOS. VirtIO requires a guest driver.</p>

@@ -6,15 +6,17 @@ The stock v86 browser starter binds its real VGA canvas, text display, keyboard 
 
 Upstream references: https://github.com/copy/v86/blob/master/src/browser/starter.js and https://github.com/copy/v86/blob/master/v86.d.ts
 
-## V0.2 virtual disks
+## Virtual IDE disks
 
-Each configured profile owns one bounded IDE disk. The v86 SyncBuffer uses the supplied ArrayBuffer directly. IDE write events mark the disk dirty. Pausing or stopping the CPU commits the dirty image as a Blob in one IndexedDB transaction with a revision check and profile ownership check. An interrupted commit leaves the previous image available. The browser must remain open until pause or stop completes. Closing a tab with pending writes can lose changes since the previous checkpoint.
+Machine profiles declare sector-aligned capacity. A storage adapter reads immutable 256 KiB pages from IndexedDB and overlays dirty pages. Legacy raw Blobs remain available as a read-only base. Blank sectors read as zeroes. The pinned v86 File adapter exposes the virtual size and loads the MBR, then WEBCORE attaches its own sector handlers before the CPU starts. This integration depends on pinned v86 IDE internals. The guest boot and persistence tests guard the boundary.
+
+At a dirty-page threshold, or when paused or stopped, WEBCORE commits the page map in a single transaction. Each commit checks disk revision and profile ownership. Failed commits preserve the previous checkpoint and keep retryable changes in memory. Page reads and writes are serialized through the emulator attachment. Growth changes capacity without allocating empty sectors or moving partitions.
 
 ## V0.3 machine management
 
 Boot order is an optional profile field. Profiles created before V0.3 use the existing automatic behavior. The runtime translates the preference into the v86 BIOS boot order and reports the configured priority independently of what the BIOS succeeds in booting.
 
-Duplication copies the profile and its latest committed disk Blob in one IndexedDB transaction. The duplicate has its own disk key and checkpoint revision. The ISO reference continues to point to the same library item. Runtime activity is bounded and kept in memory.
+Duplication copies the profile and the latest committed disk references in one IndexedDB transaction. The duplicate has its own disk key and checkpoint revision. The ISO reference continues to point to the same library item. Runtime activity is bounded and kept in memory.
 
 ## V0.4 disk transfers and recovery
 
@@ -38,4 +40,10 @@ v86 manages PC speaker and Sound Blaster 16 audio and its context lifecycle. The
 
 ## V0.8 live guest presets
 
-ISO inspection checks BIOS bootability before streaming the SHA-256 for matching-size preset candidates. Only exact images receive a suggestion. Existing ISO records stay readable. The standalone Tiny Core ISO uses a temporary IDE disk to match the pinned v86 demo. Its guest writes stay in memory and do not alter the imported ISO. Android retains the regular asynchronous CD-ROM path.
+ISO inspection checks the volume descriptor and El Torito catalog, then streams the full file through SHA-256 for deduplication and verified fixture detection. Only exact images receive a suggestion. Existing ISO records stay readable. The standalone Tiny Core ISO uses a temporary IDE disk to match the pinned v86 demo. Its guest writes stay in memory and do not alter the imported ISO. Android retains the regular asynchronous CD-ROM path.
+
+## V0.8 storage and diagnostics
+
+IndexedDB version 3 adds a digest index. The index allows hashes already duplicated in existing libraries. New imports reuse an existing content hash within the write transaction. Older ISO records retain their metadata and receive a structural check when booted. Machine archives wrap a versioned manifest, raw disk sectors and the original ISO. Restores validate component lengths and import all records in one transaction under a new machine ID.
+
+The lifecycle controller enforces the session RAM budget before starting v86 and forwards explicit boot priorities to SeaBIOS. It records a bounded event log with categorized errors and corrective actions. A running CPU does not report guest-level boot success. The emulated Ethernet card (NE2000, VirtIO, or absent) is independent of the isolated peer. The v86 mixer is muted until user interaction, and mixer setup errors are reported without stopping guest execution.

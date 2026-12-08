@@ -45,3 +45,9 @@ The Chromium device test uses FreeDOS DEBUG to check the selected VirtIO network
 `bash scripts/live-os-fixtures.sh` downloads and verifies the exact [pinned v86 demo media](https://github.com/copy/v86/blob/3d290f2/src/browser/main.js). The Chromium preset tests check exact image recognition, configuration, and saving the profile. Fixtures are excluded from Git and Vercel.
 
 Tiny Core's CD-ROM path had trouble loading desktop extensions. Attaching the exact ISO as a temporary IDE disk reached the graphical desktop. A separate text-mode start verified keyboard input and opened a graphical terminal by adding `aterm` to the live session’s `.X.d` startup directory and running `startx`. Android reached the live boot menu. VESA mode detected the media at `/dev/sr0` and did not reach the home screen during testing.
+
+## V0.8 repair regressions
+
+Storage unit coverage now includes a V0.7 disk and existing duplicate ISO digests, sparse writes at a 32 GiB logical capacity, rejecting unsafe shrink requests, backup restoration, and ISO deduplication. Boot tests check firmware classification and verify that configured device priority reaches the engine. Diagnostic tests check actionable failure messages.
+
+The Chromium disk workflow also grows the installed clone from 128 MiB to 1 GiB and boots it again to read the saved file. The narrow-layout browser test verifies custom RAM, a 4 GiB configuration, card removal, and backup restore across reloads. That test exercises configuration at mobile viewport width. Physical mobile input, guest boot at 32 GiB, and large archive performance require separate verification.
