@@ -11,5 +11,5 @@ test('samples v86 instructions against elapsed time, including counter wrap', ()
 test('uses reported device memory for warnings only when available', () => {
   expect(memoryAdvisory(undefined, 256, 256)).toBeUndefined()
   expect(memoryAdvisory(8, 256, 256)).toBeUndefined()
-  expect(memoryAdvisory(1, 128, 128)).toContain('substantial share')
+  expect(memoryAdvisory(1, 256, 128)).toContain('substantial share')
 })

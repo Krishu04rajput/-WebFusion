@@ -1,7 +1,8 @@
-import type { V86, V86Image } from 'v86'
+import type { V86, V86Image, V86Options } from 'v86'
 import wasmUrl from 'v86/build/v86.wasm?url'
 import fallbackUrl from 'v86/build/v86-fallback.wasm?url'
 import type { Engine } from './engine'
+import { attachIdeDisk, diskBootstrapFile } from './ide-disk'
 import { replyToFrame } from './isolated-network'
 import { loadRuntime } from './wasm'
 
@@ -31,10 +32,10 @@ function attachAudioOutput(runtime: V86) {
 }
 
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, liveDisk, display, signal, status }) {
+  async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, liveDisk, display, signal, status, onRuntimeError }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
-    const hardDisk = disk?.image ?? liveDisk
+    const bootDisk = disk ? await diskBootstrapFile(disk) : undefined
     const root = `${import.meta.env.BASE_URL}emulator/`
     const [module, bios, vgaBios, wasm] = await Promise.all([
       import('v86'),
@@ -86,13 +87,14 @@ export const v86Engine: Engine = {
             vga_bios: { buffer: vgaBios },
             // v86 supports File in buffer_from_object, but omits it from its browser typings.
             cdrom: media ? { buffer: media, async: true } as unknown as V86Image : undefined,
-            hda: hardDisk ? { buffer: hardDisk } : undefined,
+            hda: bootDisk ? { buffer: bootDisk, async: true } as unknown as V86Image : liveDisk ? { buffer: liveDisk } : undefined,
             memory_size: memoryMiB * 1024 * 1024,
             vga_memory_size: 4 * 1024 * 1024,
             boot_order: firstBootDevice === 'cdrom' ? 0x213 : 0x132,
             screen: { container: screen },
             disable_speaker: !audio || typeof AudioContext === 'undefined',
-            net_device: { type: networkAdapter },
+            // The pinned CPU creates a card only for the two recognized device types.
+            net_device: { type: networkAdapter } as V86Options['net_device'],
             autostart: false,
           })
         } catch (error) {
@@ -125,7 +127,17 @@ export const v86Engine: Engine = {
         })
       }
       // v86 owns the PC speaker, SB16 mixer and AudioContext lifecycle.
-      const setAudioEnabled = audio && typeof AudioContext !== 'undefined' ? attachAudioOutput(runtime) : undefined
+      let setAudioEnabled: ReturnType<typeof attachAudioOutput> | undefined
+      let audioError = 'Guest sound is unavailable in this browser.'
+      if (audio && typeof AudioContext !== 'undefined') {
+        try { setAudioEnabled = attachAudioOutput(runtime) }
+        catch (error) {
+          audioError = error instanceof Error ? error.message : String(error)
+        }
+      }
+      const diskIdle = disk && attachIdeDisk(runtime, disk, error => {
+        void runtime.stop().then(() => onRuntimeError(error), onRuntimeError)
+      })
       runtime.keyboard_set_enabled(false)
       runtime.mouse_set_enabled(false)
       display.replaceChildren(screen)
@@ -142,6 +154,7 @@ export const v86Engine: Engine = {
       })
       const pauseAndSave = async () => {
         await runtime.stop()
+        await diskIdle?.()
         if (dirty && disk) {
           await disk.checkpoint()
           dirty = false
@@ -151,11 +164,11 @@ export const v86Engine: Engine = {
       return {
         run: () => runtime.run(),
         setAudioEnabled: async enabled => {
-          if (!setAudioEnabled) throw new Error('Guest sound is unavailable in this browser.')
+          if (!setAudioEnabled) throw new Error(audioError)
           await setAudioEnabled(enabled)
         },
         instructionCount: () => runtime.get_instruction_counter(),
-        currentDisk: () => disk ? new Blob([disk.image]) : undefined,
+        currentDisk: () => disk?.exportImage(),
         pause: pauseAndSave,
         reset: () => runtime.restart(),
         destroy: async () => {

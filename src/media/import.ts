@@ -13,7 +13,7 @@ export async function importIso(file: File): Promise<IsoImage> {
     const timer = window.setTimeout(() => {
       finish()
       reject(new Error('ISO validation timed out.'))
-    }, 60000)
+    }, 180000)
     worker.onmessage = ({ data }: MessageEvent<Inspection | { error: string }>) => {
       finish()
       if ('error' in data) reject(new Error(data.error))

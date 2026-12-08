@@ -1,18 +1,21 @@
+import type { SparseDisk } from '../storage/sparse-disk'
+
 export interface BootMedia {
   media?: File
   liveDisk?: ArrayBuffer
-  disk?: { image: ArrayBuffer; checkpoint(): Promise<void> }
+  disk?: SparseDisk
 }
 
 export interface BootOptions extends BootMedia {
   memoryMiB: number
   network: 'off' | 'isolated'
-  networkAdapter: 'ne2k' | 'virtio'
+  networkAdapter: 'none' | 'ne2k' | 'virtio'
   audio: boolean
   firstBootDevice: 'cdrom' | 'disk'
   display: HTMLElement
   signal: AbortSignal
   status: (message: string) => void
+  onRuntimeError: (error: unknown) => void
 }
 
 export interface Guest {

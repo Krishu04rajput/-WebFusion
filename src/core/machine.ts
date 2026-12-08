@@ -1,6 +1,6 @@
 import type { BootMedia, Engine, Guest } from '../emulator/engine'
-import { claimRuntimeSlot } from '../platform/resources'
-import { bootOrderLabels, type Profile } from './profiles'
+import { browserRamBudget, claimRuntimeSlot } from '../platform/resources'
+import { bootOrderLabels, guestRequirements, type Profile } from './profiles'
 
 export interface Session {
   id?: string
@@ -41,16 +41,27 @@ export class Machine {
     this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
     const startup = async () => {
       try {
+        const budget = browserRamBudget()
+        if (profile.ram > budget) throw new Error(`Insufficient RAM budget. This browser session allows ${budget} MiB of guest RAM. Edit the machine memory and retry.`)
         this.releaseRuntimeSlot = await claimRuntimeSlot()
         abort.signal.throwIfAborted()
         const devices = await load()
+        if (!devices.media && !devices.liveDisk && !devices.disk) throw new Error('Missing boot device.')
+        const requirements = guestRequirements[profile.os]
+        if (requirements && profile.ram < requirements.minimumRam) throw new Error(`Insufficient RAM for ${profile.os}. Allocate at least ${requirements.minimumRam} MiB.`)
+        if (requirements && requirements.minimumDisk > (profile.diskMiB ?? 0)) throw new Error(`Insufficient disk capacity for ${profile.os}. Configure at least ${requirements.minimumDisk} MiB.`)
         const preferred = profile.bootOrder ?? 'auto'
-        const firstBootDevice = devices.liveDisk ? 'disk' : preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
+        const firstBootDevice = devices.liveDisk && preferred === 'auto' ? 'disk' : preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
           memoryMiB: profile.ram, network: profile.network ?? 'off', networkAdapter: profile.networkAdapter ?? 'ne2k',
           audio: profile.audio === true, firstBootDevice, ...devices, display, signal: abort.signal,
           status: detail => this.update({ ...identity, phase: 'Starting', detail }),
+          onRuntimeError: error => {
+            if (this.session.id === profile.id && this.session.phase === 'Running') {
+              this.update({ ...this.session, phase: 'Paused', detail: error instanceof Error ? error.message : String(error) })
+            }
+          },
         })
         abort.signal.throwIfAborted()
         await this.guest.run()

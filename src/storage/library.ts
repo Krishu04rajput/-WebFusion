@@ -1,12 +1,26 @@
-import { validateProfile, type Profile } from '../core/profiles'
-import { diskImageSize, requireStorageSpace } from './disk-image'
+import { validDiskSize, validateProfile, type Profile } from '../core/profiles'
+import { validateRawDisk, requireStorageSpace } from './disk-image'
+import { machineArchive, readMachineArchive } from './machine-backup'
+import { importIso } from '../media/import'
+import { SparseDisk } from './sparse-disk'
 import type { IsoImage, IsoMetadata } from '../media/iso'
 
 interface DiskRecord {
   id: string
-  image: Blob
+  image?: Blob
+  capacity?: number
+  pages?: Map<number, Blob>
   revision: number
   savedAt?: number
+}
+
+function diskSize(record: DiskRecord) {
+  return record.capacity ?? record.image?.size
+}
+
+function diskSnapshot(record: DiskRecord | undefined, bytes: number) {
+  if (record && diskSize(record) !== bytes) throw new Error('The saved disk capacity does not match this machine.')
+  return { bytes, base: record?.image, pages: record?.pages }
 }
 
 export class Library {
@@ -16,12 +30,13 @@ export class Library {
 
   private open() {
     this.connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(this.name, 2)
+      const request = indexedDB.open(this.name, 3)
       request.onupgradeneeded = event => {
         if (event.oldVersion < 1) {
           for (const store of ['profiles', 'media', 'files']) request.result.createObjectStore(store, { keyPath: 'id' })
         }
-        request.result.createObjectStore('disks', { keyPath: 'id' })
+        if (event.oldVersion < 2) request.result.createObjectStore('disks', { keyPath: 'id' })
+        if (event.oldVersion < 3) request.transaction!.objectStore('media').createIndex('sha256', 'sha256')
       }
       request.onblocked = () => reject(new Error('Close other WEBCORE tabs to upgrade local storage.'))
       request.onsuccess = () => {
@@ -74,6 +89,7 @@ export class Library {
   file(id: string) { return this.read<{ id: string; file: Blob } | undefined>('files', id) }
 
   saveProfile(profile: Profile) {
+    profile = validateProfile(profile)
     return this.write(['profiles', 'media'], tx => {
       const profiles = tx.objectStore('profiles')
       if (!profile.isoId) {
@@ -107,13 +123,13 @@ export class Library {
           const disk = disks.get(sourceId)
           disk.onsuccess = () => {
             const record: DiskRecord | undefined = disk.result
-            if (record && record.image.size !== (profile.diskMiB ?? 0) * 1024 * 1024) {
+            if (record && diskSize(record) !== (profile.diskMiB ?? 0) * 1024 * 1024) {
               problem = 'The original disk size does not match its profile.'
               tx.abort()
               return
             }
             profiles.add(duplicate)
-            if (record) disks.add({ id, image: record.image, revision: 1, savedAt: Date.now() })
+            if (record) disks.add({ ...record, id, revision: 1, savedAt: Date.now() })
             copy = duplicate
           }
         }
@@ -133,8 +149,42 @@ export class Library {
     })
   }
 
+  async exportMachine(profile: Profile) {
+    const [record, stored, metadata] = await Promise.all([
+      this.read<DiskRecord | undefined>('disks', profile.id),
+      profile.isoId ? this.file(profile.isoId) : undefined,
+      profile.isoId ? this.read<IsoMetadata | undefined>('media', profile.isoId) : undefined,
+    ])
+    if (profile.isoId && (!metadata || !stored || metadata.size !== stored.file.size)) throw new Error('The attached ISO is missing or incomplete.')
+    const disk = record && new SparseDisk(diskSnapshot(record, (profile.diskMiB ?? 0) * 1048576), async () => {}).exportImage()
+    return machineArchive(profile, disk, metadata && stored ? { name: metadata.name, file: stored.file } : undefined)
+  }
+
+  async importMachine(file: Blob, id: string) {
+    const { profile, disk, iso } = await readMachineArchive(file, id)
+    const media = iso && await importIso(iso)
+    await requireStorageSpace((disk?.size ?? 0) + (iso?.size ?? 0))
+    await this.write(['profiles', 'disks', 'media', 'files'], tx => {
+      const profiles = tx.objectStore('profiles')
+      if (disk) tx.objectStore('disks').add({ id, image: disk, revision: 1, savedAt: Date.now() })
+      if (!media) return void profiles.add(profile)
+      const { file, ...metadata } = media
+      const records = tx.objectStore('media')
+      const existing = records.index('sha256').get(metadata.sha256!)
+      existing.onsuccess = () => {
+        const saved: IsoMetadata | undefined = existing.result
+        if (!saved) {
+          records.add(metadata)
+          tx.objectStore('files').add({ id: metadata.id, file })
+        }
+        profiles.add({ ...profile, isoId: saved?.id ?? metadata.id })
+      }
+    })
+    return profile.name
+  }
+
   async importDisk(file: File, id: string): Promise<Profile> {
-    const diskMiB = diskImageSize(file)
+    const diskMiB = await validateRawDisk(file)
     const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 40) || 'Imported disk'
     const profile = validateProfile({ id, name, os: 'Other 32-bit x86', ram: 32, isoId: '', diskMiB, bootOrder: 'disk' })
     await requireStorageSpace(file.size)
@@ -148,62 +198,100 @@ export class Library {
   async exportDisk(profile: Profile): Promise<Blob> {
     const disk = await this.read<DiskRecord | undefined>('disks', profile.id)
     if (!disk) throw new Error('This machine has no saved disk image. Boot and save the disk before exporting.')
-    if (disk.image.size !== (profile.diskMiB ?? 0) * 1024 * 1024) throw new Error('The saved disk size does not match this machine.')
-    return disk.image
+    return new SparseDisk(diskSnapshot(disk, (profile.diskMiB ?? 0) * 1024 * 1024), async () => {}).exportImage()
   }
 
   async savedDisks() {
     const disks = await this.read<DiskRecord[]>('disks')
-    return new Map(disks.map(({ id, image, savedAt }) => [id, { bytes: image.size, savedAt }]))
+    return new Map(disks.map(record => {
+      const bytes = (record.image?.size ?? 0) + [...(record.pages?.values() ?? [])].reduce((total, page) => total + page.size, 0)
+      return [record.id, { bytes, savedAt: record.savedAt }]
+    }))
+  }
+
+  async growDisk(profile: Profile, diskMiB: number) {
+    if (!validDiskSize(diskMiB) || diskMiB <= (profile.diskMiB ?? 0)) throw new Error('Choose a larger virtual disk capacity up to 32 GiB.')
+    await this.write(['profiles', 'disks'], tx => {
+      const profiles = tx.objectStore('profiles')
+      const disks = tx.objectStore('disks')
+      const owner = profiles.get(profile.id)
+      owner.onsuccess = () => {
+        const current: Profile | undefined = owner.result
+        if (!current || current.diskMiB !== profile.diskMiB) return tx.abort()
+        const request = disks.get(profile.id)
+        request.onsuccess = () => {
+          const record: DiskRecord | undefined = request.result
+          if (record && diskSize(record) !== (current.diskMiB ?? 0) * 1024 * 1024) return tx.abort()
+          profiles.put({ ...current, diskMiB })
+          if (record) disks.put({ ...record, capacity: diskMiB * 1024 * 1024, revision: record.revision + 1 })
+        }
+      }
+    })
   }
 
   async openDisk(profile: Profile) {
     if (!profile.diskMiB) return
     const size = profile.diskMiB * 1024 * 1024
     const stored = await this.read<DiskRecord | undefined>('disks', profile.id)
-    if (stored && stored.image.size !== size) throw new Error('The saved disk size does not match this machine.')
-    const image = stored ? await stored.image.arrayBuffer() : new ArrayBuffer(size)
+    const snapshot = diskSnapshot(stored, size)
     let revision = stored?.revision ?? 0
-    return {
-      image,
-      checkpoint: async () => {
-        let conflict = false
-        try {
-          await this.write(['disks', 'profiles'], tx => {
-            const disks = tx.objectStore('disks')
-            const owner = tx.objectStore('profiles').get(profile.id)
-            owner.onsuccess = () => {
-              if (owner.result?.diskMiB !== profile.diskMiB) {
+    return new SparseDisk(snapshot, async pages => {
+      let conflict = false
+      try {
+        await this.write(['disks', 'profiles'], tx => {
+          const disks = tx.objectStore('disks')
+          const owner = tx.objectStore('profiles').get(profile.id)
+          owner.onsuccess = () => {
+            if (owner.result?.diskMiB !== profile.diskMiB) {
+              conflict = true
+              tx.abort()
+              return
+            }
+            const previous = disks.get(profile.id)
+            previous.onsuccess = () => {
+              if ((previous.result?.revision ?? 0) !== revision) {
                 conflict = true
                 tx.abort()
                 return
               }
-              const previous = disks.get(profile.id)
-              previous.onsuccess = () => {
-                if ((previous.result?.revision ?? 0) !== revision) {
-                  conflict = true
-                  tx.abort()
-                  return
-                }
-                disks.put({ id: profile.id, image: new Blob([image]), revision: revision + 1, savedAt: Date.now() })
-              }
+              disks.put({ id: profile.id, image: snapshot.base, capacity: size, pages, revision: revision + 1, savedAt: Date.now() })
             }
-          })
-          revision++
-        } catch (error) {
-          if (conflict) throw new Error('Another tab changed this virtual disk or its profile. The saved disk was preserved.', { cause: error })
-          throw error
-        }
-      },
-    }
+          }
+        })
+        revision++
+      } catch (error) {
+        if (conflict) throw new Error('Another tab changed this virtual disk or its profile. The saved disk was preserved.', { cause: error })
+        throw error
+      }
+    })
   }
 
-  async saveIso({ file, ...metadata }: IsoImage) {
+  async saveIso({ file, ...metadata }: IsoImage): Promise<IsoMetadata> {
+    let result = metadata
+    if (metadata.sha256) {
+      const db = await this.open()
+      const existing = await new Promise<IsoMetadata | undefined>((resolve, reject) => {
+        const request = db.transaction('media').objectStore('media').index('sha256').get(metadata.sha256!)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      if (existing) return existing
+    }
     await requireStorageSpace(file.size)
-    return this.write(['media', 'files'], tx => {
-      tx.objectStore('media').put(metadata)
-      tx.objectStore('files').put({ id: metadata.id, file })
+    await this.write(['media', 'files'], tx => {
+      const media = tx.objectStore('media')
+      const save = () => {
+        media.add(metadata)
+        tx.objectStore('files').add({ id: metadata.id, file })
+      }
+      if (!metadata.sha256) return save()
+      const duplicate = media.index('sha256').get(metadata.sha256)
+      duplicate.onsuccess = () => {
+        if (duplicate.result) result = duplicate.result
+        else save()
+      }
     })
+    return result
   }
 
   removeIso(id: string) {

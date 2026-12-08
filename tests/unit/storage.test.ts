@@ -33,15 +33,17 @@ test('reloads a committed IDE image and protects it from stale writers', async (
   await storage.saveProfile(owner)
   const disk = (await storage.openDisk(owner))!
   const stale = (await new Library('test-disk').openDisk(owner))!
-  new Uint8Array(disk.image)[510] = 0x55
+  await disk.write(510, Uint8Array.of(0x55))
   await disk.checkpoint()
+  await stale.write(510, Uint8Array.of(0x33))
   await expect(stale.checkpoint()).rejects.toThrow('Another tab changed')
   const reopened = (await new Library('test-disk').openDisk(owner))!
-  expect(new Uint8Array(reopened.image)[510]).toBe(0x55)
+  expect((await reopened.read(510, 1))[0]).toBe(0x55)
   await storage.removeProfile(owner.id)
+  await reopened.write(510, Uint8Array.of(0x99))
   await expect(reopened.checkpoint()).rejects.toThrow('Another tab changed')
   const recreated = (await storage.openDisk(owner))!
-  expect(new Uint8Array(recreated.image)[510]).toBe(0)
+  expect((await recreated.read(510, 1))[0]).toBe(0)
 })
 
 test('upgrades an existing V0.1 database and retains its profiles', async () => {
@@ -67,15 +69,85 @@ test('duplicates the saved disk under independent ownership', async () => {
   const owner: Profile = { ...profile, id: 'original', isoId: '', diskMiB: 64, bootOrder: 'disk' }
   await storage.saveProfile(owner)
   const original = (await storage.openDisk(owner))!
-  new Uint8Array(original.image)[0] = 42
+  await original.write(0, Uint8Array.of(42))
   await original.checkpoint()
   const copy = await storage.duplicateProfile(owner.id, 'copy')
   expect(copy).toMatchObject({ id: 'copy', diskMiB: 64, bootOrder: 'disk' })
   const duplicate = (await storage.openDisk(copy))!
-  expect(new Uint8Array(duplicate.image)[0]).toBe(42)
-  new Uint8Array(duplicate.image)[0] = 7
+  expect((await duplicate.read(0, 1))[0]).toBe(42)
+  await duplicate.write(0, Uint8Array.of(7))
   await duplicate.checkpoint()
-  expect(new Uint8Array((await storage.openDisk(owner))!.image)[0]).toBe(42)
+  expect((await (await storage.openDisk(owner))!.read(0, 1))[0]).toBe(42)
   await storage.removeProfile(owner.id)
-  expect(new Uint8Array((await storage.openDisk(copy))!.image)[0]).toBe(7)
+  expect((await (await storage.openDisk(copy))!.read(0, 1))[0]).toBe(7)
+})
+
+test('grows a saved disk sparsely to 32 GiB and preserves both old and new sectors', async () => {
+  const storage = new Library('test-grow')
+  const owner = { ...profile, isoId: '', diskMiB: 512 }
+  await storage.saveProfile(owner)
+  const original = (await storage.openDisk(owner))!
+  await original.write(510, Uint8Array.of(0x55, 0xaa))
+  await original.checkpoint()
+  await storage.growDisk(owner, 32768)
+  const [grown] = await storage.profiles()
+  const disk = (await storage.openDisk(grown))!
+  expect(disk.bytes).toBe(32 * 1024 ** 3)
+  expect(await disk.read(510, 2)).toEqual(Uint8Array.of(0x55, 0xaa))
+  expect(await disk.read(disk.bytes - 1, 1)).toEqual(Uint8Array.of(0))
+  await disk.write(disk.bytes - 1, Uint8Array.of(43))
+  await disk.checkpoint()
+  expect((await storage.savedDisks()).get(owner.id)?.bytes).toBe(512 * 1024)
+  await expect(storage.growDisk(grown, 1024)).rejects.toThrow('larger')
+})
+
+test('restores a complete machine into a new profile and rejects truncated backups', async () => {
+  const storage = new Library('test-backup')
+  const owner: Profile = { ...profile, isoId: '', diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk' }
+  await storage.saveProfile(owner)
+  const disk = (await storage.openDisk(owner))!
+  await disk.write(0, Uint8Array.of(37))
+  await disk.checkpoint()
+  const backup = await storage.exportMachine(owner)
+  await expect(storage.importMachine(backup.slice(0, -1), 'bad')).rejects.toThrow('incomplete')
+  await storage.importMachine(backup, 'restored')
+  const restored = (await storage.profiles()).find(item => item.id === 'restored')!
+  expect(restored).toMatchObject({ diskMiB: 1, networkAdapter: 'virtio', bootOrder: 'disk' })
+  expect(await (await storage.openDisk(restored))!.read(0, 1)).toEqual(Uint8Array.of(37))
+})
+
+test('reuses a canonical record for duplicate ISO content', async () => {
+  const storage = new Library('test-dedup')
+  const iso = { id: 'one', name: 'boot.iso', size: 3, type: 'BIOS El Torito' as const, sha256: 'same', file: new Blob(['abc']) }
+  await storage.saveIso(iso)
+  const duplicate = await storage.saveIso({ ...iso, id: 'two', name: 'renamed.iso' })
+  expect(duplicate.id).toBe('one')
+  expect(await storage.media()).toHaveLength(1)
+})
+
+test('retains V0.7 raw disks and preexisting duplicate ISO digests during migration', async () => {
+  const owner = { ...profile, isoId: 'second', diskMiB: 1 }
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('test-v2-migration', 2)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      db.createObjectStore('profiles', { keyPath: 'id' }).add(owner)
+      const media = db.createObjectStore('media', { keyPath: 'id' })
+      const files = db.createObjectStore('files', { keyPath: 'id' })
+      for (const id of ['first', 'second']) {
+        media.add({ id, name: 'disk.iso', size: 3, type: 'BIOS El Torito', sha256: 'same' })
+        files.add({ id, file: new Blob(['old']) })
+      }
+      const raw = new Uint8Array(1024 ** 2)
+      raw[510] = 0x55
+      db.createObjectStore('disks', { keyPath: 'id' }).add({ id: owner.id, image: new Blob([raw]), revision: 1 })
+    }
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => { request.result.close(); resolve() }
+  })
+  const storage = new Library('test-v2-migration')
+  expect(await storage.profiles()).toEqual([owner])
+  expect(await storage.media()).toHaveLength(2)
+  expect(await (await storage.file('second'))?.file.text()).toBe('old')
+  expect(await (await storage.openDisk(owner))!.read(510, 1)).toEqual(Uint8Array.of(0x55))
 })
