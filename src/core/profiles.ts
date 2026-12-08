@@ -1,3 +1,4 @@
+import type { EnginePreference } from '../engines/registry'
 import { liveGuestPresets } from './guest-presets'
 
 // v86 rounds to 128 KiB and stores RAM size in a signed 32-bit field.
@@ -51,6 +52,8 @@ export interface Profile {
   network?: 'off' | 'isolated'
   networkAdapter?: NetworkAdapter
   audio?: boolean
+  engine?: EnginePreference
+  firmware?: 'BIOS'
 }
 
 export function validateProfile(profile: Profile): Profile {
@@ -64,5 +67,7 @@ export function validateProfile(profile: Profile): Profile {
   if (profile.networkAdapter !== undefined && !Object.hasOwn(networkAdapters, profile.networkAdapter)) throw new Error('Choose a supported network adapter.')
   if (profile.networkAdapter === 'none' && profile.network === 'isolated') throw new Error('Add a network card before enabling the isolated link.')
   if (profile.audio !== undefined && typeof profile.audio !== 'boolean') throw new Error('Choose a supported sound setting.')
+  if (profile.engine !== undefined && !['auto', 'x86', 'x64'].includes(profile.engine)) throw new Error('Choose a valid execution engine.')
+  if (profile.firmware !== undefined && profile.firmware !== 'BIOS') throw new Error('Unsupported boot firmware.')
   return { ...profile, name }
 }

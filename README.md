@@ -1,6 +1,10 @@
-# WEBCORE V0.8
+# WEBCORE V0.9
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
+
+## Engine selection
+
+New profiles default to AUTO. BIOS media with ambiguous guest architecture requires explicit X86 selection. The Engines page reports available hardware and limits. The independent X64 CPU proof is test-only. X64 system and OS boot are unavailable. See the [engine evaluation](docs/X64_COMPATIBILITY.md) and [migration notes](docs/STORAGE_ARCHITECTURE.md).
 
 ## Run locally
 
@@ -26,6 +30,7 @@ npm run build
 npx playwright install chromium firefox webkit
 bash scripts/freedos-fixture.sh
 bash scripts/live-os-fixtures.sh
+bash scripts/x64-proof-fixture.sh
 npm run test:e2e
 ```
 

@@ -25,4 +25,5 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: bash scripts/freedos-fixture.sh
+      - run: bash scripts/x64-proof-fixture.sh
       - run: npm run test:e2e

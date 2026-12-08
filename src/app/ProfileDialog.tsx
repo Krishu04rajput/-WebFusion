@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { bootOrderLabels, diskSizes, guestCompatibility, guestMemoryOptions, guestRequirements, maximumDiskMiB, maximumRamMiB, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
 import { isLiveGuest, liveGuestPresets, type LiveGuest } from '../core/guest-presets'
 import { browserRamBudget, deviceResources, memoryAdvisory } from '../platform/resources'
+import { analyzeEngine, engineCapabilities, type EnginePreference } from '../engines/registry'
 import type { IsoMetadata } from '../media/iso'
 
 interface Props {
@@ -22,7 +23,10 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
   const ramBudget = browserRamBudget(memoryGiB)
   const requirements = guestRequirements[draft.os]
   const advisory = memoryAdvisory(deviceResources().memoryGiB, draft.ram, draft.diskMiB)
-  const suggestedGuest = media.find(iso => iso.id === draft.isoId)?.guest
+  const selectedIso = media.find(iso => iso.id === draft.isoId)
+  const suggestedGuest = selectedIso?.guest
+  const analysis = analyzeEngine(draft.engine, selectedIso)
+  const x86Settings = analysis.engine === 'x86' && !['ARM', 'ARM64'].includes(analysis.architecture)
   const applyPreset = (guest: LiveGuest) => setDraft(current => ({ ...current, os: guest, ram: liveGuestPresets[guest].ram, bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off' }))
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -45,6 +49,22 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         if (isLiveGuest(os)) applyPreset(os)
         else setDraft({ ...draft, os })
       }}>{Object.keys(guestCompatibility).map(os => <option key={os}>{os}</option>)}</select></div>
+      <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
+      {suggestedGuest && <div className="field">
+        <p>{suggestedGuest} image identified · {liveGuestPresets[suggestedGuest].status}</p>
+        <button className="btn" type="button" onClick={() => applyPreset(suggestedGuest)}>Use suggested preset</button>
+      </div>}
+      <div className="field">
+        <label htmlFor="execution-engine">Execution engine</label>
+        <select id="execution-engine" value={draft.engine ?? 'legacy'} onChange={event => setDraft({ ...draft, engine: event.target.value as EnginePreference })}>
+          <option value="legacy" disabled>Auto (existing BIOS policy)</option>
+          <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64">X64 ENGINE (unavailable)</option>
+        </select>
+        <p>{engineCapabilities[analysis.engine].label} · {analysis.architecture} · {analysis.confidence}</p>
+        {selectedIso?.detection && <p>{selectedIso.detection.evidence}</p>}
+        {analysis.reason && <p className="plain-note">{analysis.reason}</p>}
+      </div>
+      {x86Settings && <>
       <div className="field">
         <label htmlFor="guest-memory">Memory</label>
         <select id="guest-memory" value={customRam ? 'custom' : draft.ram} onChange={event => {
@@ -57,11 +77,6 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         {customRam && <label>Custom memory (MiB)<input type="number" required min={1} max={ramBudget} step={1} value={draft.ram || ''} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })} /></label>}
         <p>v86 maximum {maximumRamMiB} MiB. This session’s budget is {ramBudget} MiB{memoryGiB === undefined ? ' because this browser does not report device memory' : ' based on the browser’s device memory estimate'}. For this preset, plan for at least {requirements.minimumRam} MiB; {requirements.ram} MiB recommended.</p>
       </div>
-      <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
-      {suggestedGuest && <div className="field">
-        <p>{suggestedGuest} image identified · {liveGuestPresets[suggestedGuest].status}</p>
-        <button className="btn" type="button" onClick={() => applyPreset(suggestedGuest)}>Use suggested preset</button>
-      </div>}
       <div className="field">
         <label htmlFor="virtual-disk">Virtual hard disk</label>
         <select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={customDisk ? 'custom' : draft.diskMiB ?? 0} onChange={event => {
@@ -108,7 +123,9 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
           <option value="on">PC speaker and Sound Blaster 16</option>
         </select>
       </div>
-      <input type="file" accept=".iso" ref={picker} onChange={async event => {
+      <div className="field"><label htmlFor="firmware">Firmware</label><select id="firmware" value={draft.firmware ?? 'BIOS'} onChange={() => setDraft({ ...draft, firmware: 'BIOS' })}><option>BIOS</option></select><p>1 virtual CPU · UEFI unavailable</p></div>
+      </>}
+      <input type="file" accept=".iso"  ref={picker} onChange={async event => {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (!file) return
@@ -123,6 +140,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       {advisory && <p className="plain-note">{advisory}</p>}
       <button className="btn" type="button" disabled={disabled} onClick={() => picker.current?.click()}>Browse ISO</button>
       {error && <p className="error" role="alert">{error}</p>}
+      <p>Review · {draft.os} · {engineCapabilities[analysis.engine].label}{x86Settings ? ` · BIOS · ${draft.ram} MiB RAM · ${draft.diskMiB ?? 0} MiB disk` : ' · System boot unavailable'}</p>
       <div className="modal-actions"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={disabled}>{existing ? 'Save configuration' : 'Create profile'}</button></div>
     </form>
   </dialog>

@@ -1,6 +1,8 @@
+import type { EngineId } from '../engines/registry'
 import type { SparseDisk } from '../storage/sparse-disk'
 
 export interface BootMedia {
+  engineId?: EngineId
   media?: File
   liveDisk?: ArrayBuffer
   disk?: SparseDisk

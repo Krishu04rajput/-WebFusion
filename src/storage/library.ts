@@ -268,16 +268,14 @@ export class Library {
 
   async saveIso({ file, ...metadata }: IsoImage): Promise<IsoMetadata> {
     let result = metadata
-    if (metadata.sha256) {
-      const db = await this.open()
-      const existing = await new Promise<IsoMetadata | undefined>((resolve, reject) => {
-        const request = db.transaction('media').objectStore('media').index('sha256').get(metadata.sha256!)
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
-      })
-      if (existing) return existing
-    }
-    await requireStorageSpace(file.size)
+    const digest = metadata.sha256
+    const db = digest ? await this.open() : undefined
+    const alreadyStored = db ? await new Promise<boolean>((resolve, reject) => {
+      const request = db.transaction('media').objectStore('media').index('sha256').getKey(digest!)
+      request.onsuccess = () => resolve(request.result !== undefined)
+      request.onerror = () => reject(request.error)
+    }) : false
+    if (!alreadyStored) await requireStorageSpace(file.size)
     await this.write(['media', 'files'], tx => {
       const media = tx.objectStore('media')
       const save = () => {
@@ -287,8 +285,13 @@ export class Library {
       if (!metadata.sha256) return save()
       const duplicate = media.index('sha256').get(metadata.sha256)
       duplicate.onsuccess = () => {
-        if (duplicate.result) result = duplicate.result
-        else save()
+        const canonical: IsoMetadata | undefined = duplicate.result
+        if (!canonical) return save()
+        result = canonical
+        if (metadata.detection && !canonical.detection) {
+          result = { ...metadata, id: canonical.id, name: canonical.name }
+          media.put(result)
+        }
       }
     })
     return result

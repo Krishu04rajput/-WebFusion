@@ -10,3 +10,4 @@
 - V0.8 — Source-audited sparse IDE storage and growth, machine backups, resource-aware RAM, verified media identification, structured runtime diagnostics and configurable network-card presence. Tiny Core Linux verified, with Android-x86 still experimental.
 
 Follow-up work includes persistent Android boot investigation, ReactOS guest testing, large image export coverage, browser portability, and verified emulator save states.
+- V0.9 — Engine registry, architecture evidence, compatibility review, and independent browser Wasm x86-64 CPU proof. Full-system X64 boot and device support remain open.

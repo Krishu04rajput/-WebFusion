@@ -1,3 +1,4 @@
+import type { Architecture, Confidence } from '../engines/registry'
 import type { LiveGuest } from '../core/guest-presets'
 
 const sector = 2048
@@ -15,6 +16,7 @@ export interface IsoMetadata {
   sha256?: string
   architecture?: 'x86' | 'x86-64 EFI' | 'ARM64 EFI' | 'Unknown'
   compatibility?: IsoCompatibility
+  detection?: { architecture: Architecture; confidence: Confidence; evidence: string }
 }
 export interface IsoImage extends IsoMetadata {
   file: Blob
@@ -24,7 +26,7 @@ function invalid(message: string): never {
   throw new Error(`INVALID ISO · ${message}`)
 }
 
-async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<IsoMetadata['architecture']> {
+async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<NonNullable<IsoMetadata['detection']>> {
   async function directory(offset: number, length: number, name: string) {
     if (!length || length > 1024 * 1024 || offset + length > file.size) return
     const entries = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer())
@@ -47,11 +49,22 @@ async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<IsoMeta
   const descriptor = new DataView(primary.buffer, primary.byteOffset, primary.byteLength)
   const efi = await directory(descriptor.getUint32(158, true) * sector, descriptor.getUint32(166, true), 'EFI')
   const boot = efi && await directory(efi.offset, efi.length, 'BOOT')
-  if (boot) {
-    if (await directory(boot.offset, boot.length, 'BOOTX64.EFI')) return 'x86-64 EFI'
-    if (await directory(boot.offset, boot.length, 'BOOTAA64.EFI')) return 'ARM64 EFI'
+  const machines = new Set<Architecture>()
+  for (const name of ['BOOTX64.EFI', 'BOOTIA32.EFI', 'BOOTAA64.EFI', 'BOOTARM.EFI']) {
+    const image = boot && await directory(boot.offset, boot.length, name)
+    if (!image || image.length < 70 || image.offset + image.length > file.size) continue
+    const header = new DataView(await file.slice(image.offset, image.offset + 64).arrayBuffer())
+    if (header.getUint16(0, true) !== 0x5a4d) continue
+    const offset = header.getUint32(60, true)
+    if (offset + 6 > image.length) continue
+    const pe = new DataView(await file.slice(image.offset + offset, image.offset + offset + 6).arrayBuffer())
+    if (pe.getUint32(0, true) !== 0x4550) continue
+    const architecture: Partial<Record<number, Architecture>> = { 0x8664: 'x86-64', 0x14c: 'x86', 0xaa64: 'ARM64', 0x1c0: 'ARM', 0x1c4: 'ARM' }
+    const machine = architecture[pe.getUint16(4, true)]
+    if (machine) machines.add(machine)
   }
-  return 'Unknown'
+  if (!machines.size) return { architecture: 'Unknown', confidence: 'Unknown', evidence: 'No recognized EFI executable header found.' }
+  return { architecture: machines.size > 1 ? 'Mixed' : [...machines][0], confidence: 'Probable', evidence: 'EFI PE machine header identifies bootloader architecture. Guest CPU requirements may differ.' }
 }
 
 export async function inspectBootCatalog(file: Blob & { name: string }) {
@@ -109,7 +122,7 @@ export async function inspectBootCatalog(file: Blob & { name: string }) {
   return {
     type,
     bios,
-    architecture: efi ? await efiArchitecture(file, primary) : 'Unknown',
+    detection: efi ? await efiArchitecture(file, primary) : { architecture: 'Unknown', confidence: 'Unknown', evidence: 'BIOS boot metadata does not identify guest bitness.' } as const,
     compatibility: (bios ? 'EXPERIMENTAL' : 'UNSUPPORTED') as IsoCompatibility,
   }
 }

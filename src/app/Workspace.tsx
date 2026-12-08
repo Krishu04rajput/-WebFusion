@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { diagnose } from '../core/diagnostics'
 import { Machine } from '../core/machine'
-import { bootOrderLabels, guestCompatibility, guestRequirements, networkAdapters, type Profile } from '../core/profiles'
+import { bootOrderLabels, networkAdapters, type Profile } from '../core/profiles'
 import { guestAddress, netmask, peerAddress } from '../emulator/isolated-network'
+import { osCompatibility } from '../engines/os-compatibility'
+import { analyzeEngine, engineCapabilities, EngineManager } from '../engines/registry'
 import { v86Engine } from '../emulator/v86'
 import { importIso } from '../media/import'
 import { inspectBootCatalog, type IsoMetadata } from '../media/iso'
@@ -13,9 +15,10 @@ import { Performance } from './Performance'
 import { ProfileDialog } from './ProfileDialog'
 
 const library = new Library()
-const machine = new Machine(v86Engine)
+const engines = new EngineManager({ x86: v86Engine })
+const machine = new Machine({ boot: options => engines.resolve(options.engineId ?? 'x86').boot(options) })
 const support = capabilities()
-const pages = ['Overview', 'Virtual machines', 'ISO library', 'Storage', 'Performance', 'Settings'] as const
+const pages = ['Overview', 'Virtual machines', 'ISO library', 'Storage', 'Performance', 'Engines', 'Settings'] as const
 type Page = typeof pages[number] | 'Console'
 
 const descriptions: Record<Page, string> = {
@@ -24,6 +27,7 @@ const descriptions: Record<Page, string> = {
   'ISO library': 'Installation media stored on this device.',
   Storage: 'Browser-managed storage for this workspace.',
   Performance: 'Runtime allocation and browser capabilities.',
+  Engines: 'Execution backends and available virtual hardware.',
   Settings: 'Local execution and device capabilities.',
   Console: 'Guest VGA output and machine controls.',
 }
@@ -60,6 +64,7 @@ export function Workspace() {
   const session = useSyncExternalStore(machine.subscribe, machine.snapshot)
   const active = ['Starting', 'Running', 'Paused', 'Stopping'].includes(session.phase)
   const consoleProfile = profiles.find(profile => profile.id === consoleId)
+  const consoleEngine = consoleProfile && analyzeEngine(consoleProfile.engine, media.find(iso => iso.id === consoleProfile.isoId))
   const consoleMemoryAdvisory = consoleProfile && memoryAdvisory(deviceResources().memoryGiB, consoleProfile.ram, consoleProfile.diskMiB)
   const visibleGuest = consoleId === session.id && (session.phase === 'Running' || session.phase === 'Paused')
 
@@ -120,7 +125,7 @@ export function Workspace() {
     }
   }
 
-  const newProfile = () => setEditing({ id: crypto.randomUUID(), name: '', os: 'FreeDOS', ram: (deviceResources().memoryGiB ?? Infinity) <= 1 ? 16 : 32, isoId: '' })
+  const newProfile = () => setEditing({ id: crypto.randomUUID(), name: '', os: 'FreeDOS', engine: 'auto', ram: (deviceResources().memoryGiB ?? Infinity) <= 1 ? 16 : 32, isoId: '' })
   const openConsole = (id: string) => {
     setConsoleId(id)
     setPage('Console')
@@ -135,18 +140,24 @@ export function Workspace() {
     setScale(1)
     setAudioEnabled(false)
     perform(() => machine.start(profile, async () => {
-      const disk = await library.openDisk(profile)
-      if (!profile.isoId) return { disk }
+      if (!profile.isoId) {
+        const analysis = analyzeEngine(profile.engine)
+        if (analysis.reason) throw new Error(analysis.reason)
+        return { disk: await library.openDisk(profile), engineId: analysis.engine }
+      }
       const stored = await library.file(profile.isoId)
       const iso = media.find(item => item.id === profile.isoId)
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
       const file = new File([stored.file], iso.name)
-      const compatibility = iso.compatibility ?? (await inspectBootCatalog(file)).compatibility
-      if (compatibility === 'UNSUPPORTED') throw new Error('Unsupported boot firmware. Attach an ISO with a default x86 BIOS boot entry.')
+      const catalog = !iso.detection && iso.architecture !== 'x86' ? await inspectBootCatalog(file) : undefined
+      const inspected = catalog ? { ...iso, ...catalog } : iso
+      const analysis = analyzeEngine(profile.engine, inspected)
+      if (analysis.reason) throw new Error(analysis.reason)
+      const disk = await library.openDisk(profile)
       if (iso.guest === 'Tiny Core Linux 11.0' && !disk && profile.bootOrder !== 'cdrom') {
-        return { liveDisk: await stored.file.arrayBuffer() }
+        return { liveDisk: await stored.file.arrayBuffer(), engineId: analysis.engine }
       }
-      return { media: file, disk }
+      return { media: file, disk, engineId: analysis.engine }
     }, display.current!))
   }
 
@@ -231,7 +242,7 @@ export function Workspace() {
       </div>}
       {page === 'ISO library' && <>
         {!media.length && <div className="empty">No ISO images imported.</div>}
-        {media.map(iso => <div className="iso-row" key={iso.id}><div><strong>{iso.name}</strong><small>{formatBytes(iso.size)} · {iso.type} · {iso.architecture ?? 'Architecture unknown'} · {profiles.filter(profile => profile.isoId === iso.id).map(profile => profile.name).join(', ') || 'Unattached'}</small></div>
+        {media.map(iso => <div className="iso-row" key={iso.id}><div><strong>{iso.name}</strong><small>{formatBytes(iso.size)} · {iso.type} · {iso.detection?.architecture ?? iso.architecture ?? 'Architecture unknown'} · {iso.detection?.confidence ?? 'Legacy inspection'} · {profiles.filter(profile => profile.isoId === iso.id).map(profile => profile.name).join(', ') || 'Unattached'}</small></div>
           <div className="actions"><span className={`tag ${iso.compatibility === 'SUPPORTED' ? 'local' : ''}`}>{iso.compatibility ?? 'EXPERIMENTAL'}</span><button className="inline-btn" disabled={writing || (active && profiles.some(profile => profile.isoId === iso.id && profile.id === session.id))} onClick={() => {
             if (window.confirm(`Remove “${iso.name}” from the library and detach it from profiles?`)) perform(async () => { await library.removeIso(iso.id); await refresh() })
           }}>Remove</button></div>
@@ -290,17 +301,25 @@ export function Workspace() {
         <p className="plain-note">Import a sector-aligned raw image up to 32 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
+      {page === 'Engines' && Object.entries(engineCapabilities).map(([id, engine]) => <div className="setting-row" key={id}>
+        <div><strong>{engine.label}</strong><small>{engine.devices}</small><small>{engine.available ? `${engine.firmware.join(', ')} · ${engine.cpuCount} virtual CPU · ${engine.maximumRamMiB} MiB engine limit` : 'System firmware, guest RAM configuration and OS boot unavailable.'}</small></div>
+        <span className="tag">{engine.available ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
+      </div>)}
       {page === 'Settings' && <>
-        {Object.entries(guestCompatibility).map(([guest, detail]) => {
-          const requirements = guestRequirements[guest as keyof typeof guestRequirements]
-          return <div key={guest} className="setting-row"><div><strong>{guest}</strong><small>{detail}</small><small>{requirements.capability} · RAM {requirements.minimumRam} MiB minimum / {requirements.ram} MiB recommended · Disk {requirements.minimumDisk} MiB minimum / {requirements.disk} MiB recommended</small></div></div>
-        })}
+        {osCompatibility.map(guest => <div key={guest.name} className="setting-row">
+          <div><strong>{guest.name}</strong><small>{guest.limitations}</small>
+            <small>{guest.architecture} · {guest.firmware} · {guest.cpu} · {guest.graphics}</small>
+            {guest.minimumRam !== undefined && <small>RAM {guest.minimumRam} MiB minimum / {guest.recommendedRam} MiB recommended · Disk {guest.minimumDisk} MiB minimum / {guest.recommendedDisk} MiB recommended</small>}
+          </div>
+          <span className="tag">{guest.status}</span>
+        </div>)}
         <div className="setting-row"><div><strong>Guest networking</strong><small>Disconnected by default. Enable an isolated test link per machine.</small></div><span className="tag">LOCAL ONLY</span></div>
         {Object.entries(support).map(([feature, available]) => <div className="setting-row" key={feature}><strong>{feature}</strong><span className={`tag ${available ? 'local' : ''}`}>{available ? 'AVAILABLE' : 'UNAVAILABLE'}</span></div>)}
       </>}
       <section hidden={page !== 'Console'} aria-label="Machine console">
-        {consoleProfile && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
-        {consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
+        {consoleProfile && consoleEngine && <p className="plain-note">{engineCapabilities[consoleEngine.engine].label}{!consoleEngine.reason && ` · ${consoleProfile.firmware ?? 'BIOS'}`}{consoleEngine.reason && ` · ${consoleEngine.reason}`}</p>}
+        {consoleProfile && !consoleEngine?.reason && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
+        {!consoleEngine?.reason && consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
         {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
@@ -359,7 +378,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.8 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.9 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

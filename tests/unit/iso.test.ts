@@ -43,3 +43,37 @@ test('classifies structurally valid EFI media and recognizes hybrid firmware', a
     type: 'Hybrid El Torito', compatibility: 'EXPERIMENTAL', bios: true,
   })
 })
+
+test('reads architecture from an EFI binary header and detects mixed media', async () => {
+  const iso = new Uint8Array(28 * 2048)
+  iso.set(new Uint8Array(await image(0xef).arrayBuffer()))
+  const view = new DataView(iso.buffer)
+  const sector = 2048
+  const entry = (directory: number, offset: number, name: string, block: number, length: number) => {
+    const start = directory * sector + offset
+    iso[start] = 48
+    view.setUint32(start + 2, block, true)
+    view.setUint32(start + 10, length, true)
+    iso[start + 32] = name.length
+    iso.set(new TextEncoder().encode(name), start + 33)
+  }
+  view.setUint32(16 * sector + 158, 22, true)
+  view.setUint32(16 * sector + 166, sector, true)
+  entry(22, 0, 'EFI', 23, sector)
+  entry(23, 0, 'BOOT', 24, sector)
+  // The filenames intentionally contradict the executable headers.
+  entry(24, 0, 'BOOTX64.EFI', 25, 512)
+  view.setUint16(25 * sector, 0x5a4d, true)
+  view.setUint32(25 * sector + 60, 64, true)
+  view.setUint32(25 * sector + 64, 0x4550, true)
+  view.setUint16(25 * sector + 68, 0xaa64, true)
+  await expect(inspectBootCatalog(new File([iso], 'x86.iso'))).resolves.toMatchObject({
+    detection: { architecture: 'ARM64', confidence: 'Probable' },
+  })
+  entry(24, 48, 'BOOTAA64.EFI', 26, 512)
+  iso.set(iso.subarray(25 * sector, 25 * sector + 512), 26 * sector)
+  view.setUint16(26 * sector + 68, 0x8664, true)
+  await expect(inspectBootCatalog(new File([iso], 'x86.iso'))).resolves.toMatchObject({
+    detection: { architecture: 'Mixed', confidence: 'Probable' },
+  })
+})
