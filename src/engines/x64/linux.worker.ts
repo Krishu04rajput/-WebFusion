@@ -49,9 +49,17 @@ self.onmessage = async ({ data }: MessageEvent<{ image: string; serial: SharedAr
       return 0
     }
 
-    const response = await fetch(data.image, { credentials: 'same-origin' })
+    let response = await fetch(data.image, { credentials: 'same-origin' })
     if (!response.ok || !response.headers.get('Content-Type')?.includes('application/wasm')) {
-      throw new Error('Debian runtime asset is unavailable. Prepare it with scripts/x64-linux-fixture.sh.')
+      await response.body?.cancel()
+      const parts = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+        fetch(data.image.replace(/\.wasm$/, `-0${index}.wasm`), { credentials: 'same-origin' })))
+      if (parts.some(part => !part.ok || !part.headers.get('Content-Type')?.includes('application/wasm'))) {
+        await Promise.all(parts.map(part => part.body?.cancel()))
+        throw new Error('Debian runtime asset is unavailable. Prepare it with scripts/x64-linux-fixture.sh.')
+      }
+      const buffers = await Promise.all(parts.map(part => part.arrayBuffer()))
+      response = new Response(new Blob(buffers), { headers: { 'Content-Type': 'application/wasm' } })
     }
     const { instance } = await WebAssembly.instantiateStreaming(response, { wasi_snapshot_preview1: host.wasiImport })
     const { memory, _start } = instance.exports
