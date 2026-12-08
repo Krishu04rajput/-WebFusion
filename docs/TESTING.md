@@ -53,3 +53,9 @@ Storage unit coverage now includes a V0.7 disk and existing duplicate ISO digest
 The Chromium disk workflow also grows the installed clone from 128 MiB to 1 GiB and boots it again to read the saved file. The narrow-layout browser test verifies custom RAM, a 4 GiB configuration, card removal, and backup restore across reloads. That test exercises configuration at mobile viewport width. Physical mobile input, guest boot at 32 GiB, and large archive performance require separate verification.
 
 The Tiny Core Chromium regression asserts that the hybrid IDE image reaches the Linux kernel handoff. A separate attempt to check the default graphical boot timed out after 75 seconds at the handoff. Desktop behavior was verified in the earlier manual test documented above and needs a fresh verification on this build. Android preset detection is covered, and an Android home screen is still unverified.
+
+## V0.9 engine checks
+
+The Chromium X64 proof loads the pinned Unicorn.js fixture into a dedicated Web Worker and executes two instructions in 64-bit mode at guest address `0x100001000`. The probe asserts `RAX = 0x11223344`, then closes the emulator and terminates the worker. The production assets exclude the fixture. Use `bash scripts/x64-proof-fixture.sh` and `npm run test:e2e -- --project=chromium tests/e2e/x64.spec.ts` to repeat it.
+
+The focused Chromium build passed all three checks for the CPU proof, unavailable-runtime gating after reload, and machine backup and hardware persistence in a narrow viewport. Unit coverage checks x86 fallback for legacy profiles, manual selection for ambiguous BIOS media, ARM and X64 rejection, and detection from PE machine headers even when filenames disagree. All 29 unit tests passed, along with TypeScript, ESLint and the production build. Firefox failed to launch its temporary profile, and WebKit failed dependency validation on the Cloud host. Neither reached the probe.
