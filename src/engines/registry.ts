@@ -11,7 +11,7 @@ export const engineCapabilities = {
   x86: { label: 'X86 ENGINE', available: true, firmware: ['BIOS'], maximumRamMiB, cpuCount: 1,
     devices: 'IDE, CD-ROM, VGA, keyboard, pointer, PC speaker, SB16, NE2000 and VirtIO' },
   x64: { label: 'X64 ENGINE', available: false, firmware: [], maximumRamMiB: undefined, cpuCount: undefined,
-    devices: 'No system devices available. Separate CPU-only proof.' },
+    devices: 'Prepared Linux shells are available below. User-supplied ISO and disk boot are unavailable.' },
 } as const
 
 export function analyzeEngine(preference: EnginePreference | undefined, media?: Pick<IsoMetadata, 'type' | 'architecture' | 'detection'>) {

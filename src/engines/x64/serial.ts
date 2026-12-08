@@ -1,4 +1,4 @@
-const capacity = 4096
+const capacity = 128 * 1024
 
 export function serialChannel(buffer = new SharedArrayBuffer(8 + capacity)) {
   const positions = new Int32Array(buffer, 0, 2)

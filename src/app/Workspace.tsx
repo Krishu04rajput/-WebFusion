@@ -303,7 +303,7 @@ export function Workspace() {
       </>}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Engines' && Object.entries(engineCapabilities).map(([id, engine]) => <div className="setting-row" key={id}>
-        <div><strong>{engine.label}</strong><small>{engine.devices}</small><small>{engine.available ? `${engine.firmware.join(', ')} · ${engine.cpuCount} virtual CPU · ${engine.maximumRamMiB} MiB engine limit` : 'System firmware, guest RAM configuration and OS boot unavailable.'}</small></div>
+        <div><strong>{engine.label}</strong><small>{engine.devices}</small><small>{engine.available ? `${engine.firmware.join(', ')} · ${engine.cpuCount} virtual CPU · ${engine.maximumRamMiB} MiB engine limit` : 'Custom firmware, RAM configuration and disk attachment are unavailable.'}</small></div>
         <span className="tag">{engine.available ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
       </div>)}
       {page === 'Engines' && <X64Lab x86Active={active} />}
@@ -380,7 +380,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.10 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.11 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

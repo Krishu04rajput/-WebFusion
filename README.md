@@ -1,4 +1,4 @@
-# WEBCORE V0.10
+# WEBCORE V0.11
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -112,3 +112,15 @@ Leave **Virtual hard disk** empty for live boot. The exact Tiny Core image boots
 ## Upgrade an existing workspace
 
 Open the upgrade on the same origin to retain local data. The IndexedDB schema upgrades in place to version 3. Existing raw disks, ISO records, and VM settings remain readable. Close other WEBCORE tabs if the upgrade is blocked. IndexedDB schema upgrades are forward-only, so export backups before checking out and running an older build against the same browser origin.
+
+## Run the Ubuntu Base 26.04.1 LTS shell
+
+Prepare both optional assets before running the dev server or building:
+
+```sh
+bash scripts/x64-linux-fixture.sh
+bash scripts/x64-ubuntu-fixture.sh
+npm run dev
+```
+
+In **Engines**, select **Ubuntu Base 26.04.1 LTS x64** and start the guest. The fixture script verifies Canonical’s archive and packages a compact shell with Bash, dpkg and selected command-line tools. WEBCORE verifies that smaller payload and transfers it into the emulated guest over its serial link. The transfer can take a few minutes. The Ubuntu shell runs in a temporary chroot using the prepared guest's Linux kernel. Run `cat /etc/os-release` and `dpkg --print-architecture` to check the userspace release and architecture. Full Ubuntu kernel and desktop boot, arbitrary ISO installation, internet access, and persistent x64 disks remain unavailable.

@@ -13,3 +13,7 @@ No evaluated runtime provides a verified browser integration for arbitrary x86-6
 ## V0.10 Debian guest
 
 The experimental Debian runtime includes a prepared Linux guest and filesystem. It boots in a dedicated Web Worker using a checksum-pinned upstream container2wasm artifact and a local WASI shim. Chromium reached a shell prompt and reported `x86_64` from the guest's `uname -m`. The WASI host exposes only serial descriptors. Network, host filesystem access, arbitrary ISO and disk attachment, and persistent storage are unavailable. Closing the Engines page terminates the session. The existing Chromium v86 tests still cover regular VM profiles.
+
+## V0.11 Ubuntu Base shell
+
+A compact Ubuntu Base 26.04.1 LTS amd64 filesystem runs in a temporary chroot inside the prepared x64 Linux guest. It includes Ubuntu's Bash, dpkg, and selected core utilities. A fixture script derives the filesystem from Canonical's checksum-pinned release archive. WEBCORE verifies the derived archive before sending it through the isolated serial channel. The guest uses the prepared Linux kernel. Ubuntu Desktop and the Ubuntu installer ISO remain outside this runtime, as do Arch, modern Android, and Windows installers.
