@@ -12,7 +12,7 @@ test('resolves recognized x86 media and retains the legacy BIOS policy', () => {
 
 test('blocks unavailable and incompatible architectures before starting an engine', () => {
   const media = { type: 'Hybrid El Torito', detection: { architecture: 'x86-64', confidence: 'Probable', evidence: 'PE' } } as const
-  expect(analyzeEngine('auto', media)).toMatchObject({ engine: 'x64', reason: expect.stringContaining('unavailable') })
+  expect(analyzeEngine('auto', media)).toMatchObject({ engine: 'x64', reason: expect.stringContaining('unsupported') })
   expect(analyzeEngine('x86', media).reason).toContain('x86-64')
   expect(analyzeEngine('auto', { type: 'UEFI El Torito', architecture: 'ARM64 EFI' }).reason).toContain('ARM')
   expect(() => new EngineManager({}).resolve('x64')).toThrow('unavailable')

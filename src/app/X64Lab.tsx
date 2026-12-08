@@ -103,7 +103,7 @@ export function X64Lab({ x86Active }: { x86Active: boolean }) {
   }
 
   return <section aria-label="Experimental x64 Linux" className="section">
-    <div className="section-head"><h2>Experimental x64 Linux</h2>
+    <div className="section-head"><div><h2>X64 LINUX ENGINE</h2><p className="plain-note">{supported ? 'Prepared guests · Experimental' : 'Browser requirements unmet'}</p></div>
       <div className="actions">
         <select aria-label="Linux distribution" value={guest} disabled={Boolean(session.current)} onChange={event => setGuest(event.target.value === 'Ubuntu' ? 'Ubuntu' : 'Debian')}>
           <option value="Debian">Debian x64</option><option value="Ubuntu">Ubuntu Base 26.04.1 LTS x64</option>
@@ -113,7 +113,7 @@ export function X64Lab({ x86Active }: { x86Active: boolean }) {
       </div>
     </div>
     <p role="status">{!supported ? 'This browser needs cross-origin isolation, SharedArrayBuffer, and Web Workers to run this guest.' : x86Active ? 'Stop the active X86 guest before booting Debian.' : status}</p>
-    <p className="plain-note">{guest === 'Ubuntu' ? 'Ubuntu Base userspace on the prepared Linux kernel' : 'Prepared Debian image'} · serial console · temporary filesystem · guest networking disabled</p>
+    <p className="plain-note">{guest === 'Ubuntu' ? 'Ubuntu Base userspace on the prepared Linux kernel' : 'Prepared Debian image'} · serial console · temporary filesystem · guest networking disabled. Custom ISO and disk boot are unsupported.</p>
     <pre ref={transcript} className="x64-transcript" aria-label="Debian serial output">{output}</pre>
     <form className="actions" onSubmit={event => {
       event.preventDefault()

@@ -22,7 +22,7 @@ export function analyzeEngine(preference: EnginePreference | undefined, media?: 
   let reason: string | undefined
   if (architecture === 'ARM' || architecture === 'ARM64') reason = 'Unsupported CPU architecture. No ARM system engine is available.'
   else if (architecture === 'x86-64' && engine === 'x86') reason = 'Unsupported CPU architecture. Detected x86-64 firmware or guest evidence requires the X64 engine.'
-  else if (engine === 'x64') reason = 'The X64 system engine is unavailable. The experimental CPU proof cannot boot media.'
+  else if (engine === 'x64') reason = 'Custom x64 ISO and disk boot are unsupported. Open Engines to run a prepared Debian or Ubuntu guest.'
   else if (media && (media.type === 'UEFI El Torito' || media.type === 'Other El Torito')) reason = 'Unsupported boot firmware. X86 requires a default x86 BIOS boot entry.'
   else if (preference === 'auto' && media && (architecture === 'Unknown' || architecture === 'Mixed')) reason = 'Guest architecture is ambiguous. Confirm it and select an engine in machine configuration.'
   return { engine, architecture, confidence, reason }

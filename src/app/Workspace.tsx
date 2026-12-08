@@ -132,6 +132,10 @@ export function Workspace() {
     setPage('Console')
   }
   const start = (profile: Profile) => {
+    if (profile.engine === 'x64' && !profile.isoId && !profile.diskMiB) {
+      setPage('Engines')
+      return
+    }
     if (!profile.isoId && !profile.diskMiB) {
       setEditing(profile)
       setNotice('Attach boot media or a virtual disk in machine configuration.')
@@ -208,7 +212,7 @@ export function Workspace() {
     <main>
       <header><div className="crumb">WORKSPACE &nbsp; / &nbsp; {page.toUpperCase()}</div><div className="header-right">LOCAL SESSION</div></header>
       <div className="page-heading"><div><h1>{page === 'Console' ? consoleProfile?.name ?? 'Console' : page}</h1><div className="subtitle">{descriptions[page]}</div></div>
-        <div className="actions">{(page === 'Overview' || page === 'ISO library') && browse}{(page === 'Overview' || page === 'Virtual machines') && create}</div>
+        <div className="actions">{(page === 'Overview' || page === 'ISO library') && browse}{(page === 'Overview' || page === 'Virtual machines') && <button className="btn" onClick={() => setPage('Engines')}>Run x64 Linux</button>}{(page === 'Overview' || page === 'Virtual machines') && create}</div>
       </div>
       {error && <div role="alert" className="message error">{error} <button className="inline-btn" onClick={() => setError('')}>Dismiss</button></div>}
       {notice && <div role="status" className="message">{notice}</div>}
@@ -302,10 +306,10 @@ export function Workspace() {
         <p className="plain-note">Import a sector-aligned raw image up to 32 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
-      {page === 'Engines' && Object.entries(engineCapabilities).map(([id, engine]) => <div className="setting-row" key={id}>
-        <div><strong>{engine.label}</strong><small>{engine.devices}</small><small>{engine.available ? `${engine.firmware.join(', ')} · ${engine.cpuCount} virtual CPU · ${engine.maximumRamMiB} MiB engine limit` : 'Custom firmware, RAM configuration and disk attachment are unavailable.'}</small></div>
-        <span className="tag">{engine.available ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
-      </div>)}
+      {page === 'Engines' && <div className="setting-row">
+        <div><strong>X86 ENGINE</strong><small>{engineCapabilities.x86.devices}</small><small>BIOS · 1 virtual CPU · {engineCapabilities.x86.maximumRamMiB} MiB engine limit</small></div>
+        <span className="tag">AVAILABLE</span>
+      </div>}
       {page === 'Engines' && <X64Lab x86Active={active} />}
       {page === 'Settings' && <>
         {osCompatibility.map(guest => <div key={guest.name} className="setting-row">
@@ -323,6 +327,7 @@ export function Workspace() {
         {consoleProfile && !consoleEngine?.reason && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
         {!consoleEngine?.reason && consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
         {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
+        {consoleEngine?.engine === 'x64' && <button className="btn" onClick={() => setPage('Engines')}>Open x64 Linux launcher</button>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
           <div className="actions">

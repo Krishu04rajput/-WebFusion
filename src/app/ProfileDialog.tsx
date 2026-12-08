@@ -58,11 +58,11 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         <label htmlFor="execution-engine">Execution engine</label>
         <select id="execution-engine" value={draft.engine ?? 'legacy'} onChange={event => setDraft({ ...draft, engine: event.target.value as EnginePreference })}>
           <option value="legacy" disabled>Auto (existing BIOS policy)</option>
-          <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64">X64 ENGINE (unavailable)</option>
+          <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64">X64 (prepared Linux only)</option>
         </select>
         <p>{engineCapabilities[analysis.engine].label} · {analysis.architecture} · {analysis.confidence}</p>
         {selectedIso?.detection && <p>{selectedIso.detection.evidence}</p>}
-        {analysis.reason && <p className="plain-note">{analysis.reason}</p>}
+        {analysis.reason && <p className="plain-note">{draft.engine === 'x64' && !draft.isoId && !draft.diskMiB ? 'Start opens the prepared Linux launcher for Debian or Ubuntu.' : analysis.reason}</p>}
       </div>
       {x86Settings && <>
       <div className="field">
