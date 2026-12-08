@@ -1,10 +1,10 @@
-# WEBCORE V0.9
+# WEBCORE V0.10
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
 ## Engine selection
 
-New profiles default to AUTO. BIOS media with ambiguous guest architecture requires explicit X86 selection. The Engines page reports available hardware and limits. The independent X64 CPU proof is test-only. X64 system and OS boot are unavailable. See the [engine evaluation](docs/X64_COMPATIBILITY.md) and [migration notes](docs/STORAGE_ARCHITECTURE.md).
+New profiles default to AUTO. BIOS media with ambiguous guest architecture requires explicit X86 selection. The Engines page reports available hardware and limits. The X64 VM profile runtime remains unavailable for user-supplied disks and ISOs. V0.10 also provides a separate experimental Debian x64 session with a serial console. See the [engine evaluation](docs/X64_COMPATIBILITY.md) and [migration notes](docs/STORAGE_ARCHITECTURE.md).
 
 ## Run locally
 
@@ -19,6 +19,20 @@ npm run dev
 2. In WEBCORE, choose **New machine**, enter a name, and select **Browse ISO**. Choose the extracted `FD14LIVE.iso`.
 3. Create the profile and choose **Start**. Focus the guest display to type. Choose the FreeDOS live environment in the boot menu.
 4. Choose **Stop** to release guest resources. Profiles and imported media are available after reopening the same origin.
+
+## Boot the experimental Debian x64 guest
+
+From the repository root, download and verify the prepared upstream runtime, then start WEBCORE:
+
+```sh
+npm ci
+bash scripts/x64-linux-fixture.sh
+npm run dev
+```
+
+Open **Engines → Boot Debian x64**. When the shell prompt appears, enter `uname -m` and select **Send command**. The guest should print `x86_64`. Use **Stop Debian** to release the runtime slot. The console supports line input and a bounded serial transcript. The guest filesystem is temporary.
+
+The optional image is about 191 MiB and is excluded from Git. Serve it from the same origin with the `application/wasm` MIME type. The dev, preview, and Vercel configurations include cross-origin isolation headers for serial input. Deployment platforms may have artifact-size limits. The standard build works with or without this optional image.
 
 ## Verify
 

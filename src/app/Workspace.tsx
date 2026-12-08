@@ -1,3 +1,4 @@
+import { X64Lab } from './X64Lab'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { diagnose } from '../core/diagnostics'
 import { Machine } from '../core/machine'
@@ -305,6 +306,7 @@ export function Workspace() {
         <div><strong>{engine.label}</strong><small>{engine.devices}</small><small>{engine.available ? `${engine.firmware.join(', ')} · ${engine.cpuCount} virtual CPU · ${engine.maximumRamMiB} MiB engine limit` : 'System firmware, guest RAM configuration and OS boot unavailable.'}</small></div>
         <span className="tag">{engine.available ? 'AVAILABLE' : 'UNAVAILABLE'}</span>
       </div>)}
+      {page === 'Engines' && <X64Lab x86Active={active} />}
       {page === 'Settings' && <>
         {osCompatibility.map(guest => <div key={guest.name} className="setting-row">
           <div><strong>{guest.name}</strong><small>{guest.limitations}</small>
@@ -378,7 +380,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.9 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.10 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

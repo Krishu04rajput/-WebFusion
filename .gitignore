@@ -4,3 +4,5 @@ dist/
 playwright-report/
 test-results/
 tests/fixtures/
+
+/public/emulator/x64-debian.wasm
