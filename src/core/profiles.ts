@@ -1,4 +1,6 @@
-export const guestMemoryOptions = [16, 32, 64, 128, 256] as const
+import { liveGuestPresets } from './guest-presets'
+
+export const guestMemoryOptions = [16, 32, 64, 128, 256, 512] as const
 
 export const diskSizes = [64, 128, 256] as const
 
@@ -12,6 +14,8 @@ export type BootOrder = keyof typeof bootOrderLabels
 
 export const guestCompatibility = {
   FreeDOS: 'FreeDOS 1.4 BIOS boot and disk installation verified in Chromium.',
+  'Tiny Core Linux 11.0': `${liveGuestPresets['Tiny Core Linux 11.0'].status} · 32-bit live image`,
+  'Android-x86 4.4': `${liveGuestPresets['Android-x86 4.4'].status} · 32-bit live CD`,
   'Other 32-bit x86': 'Experimental. Check guest CPU and device requirements before importing media.',
 } as const
 

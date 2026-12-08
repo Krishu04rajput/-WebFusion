@@ -1,6 +1,6 @@
 {
   "name": "webcore",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@noble/hashes": "2.0.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "v86": "0.5.494"

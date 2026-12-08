@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { bootOrderLabels, diskSizes, guestMemoryOptions, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
+import { bootOrderLabels, diskSizes, guestCompatibility, guestMemoryOptions, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
+import { isLiveGuest, liveGuestPresets, type LiveGuest } from '../core/guest-presets'
 import { deviceResources, memoryAdvisory } from '../platform/resources'
 import type { IsoMetadata } from '../media/iso'
 
@@ -16,6 +17,8 @@ interface Props {
 export function ProfileDialog({ profile, existing, media, disabled, onImport, onSave, onClose }: Props) {
   const [draft, setDraft] = useState(profile)
   const advisory = memoryAdvisory(deviceResources().memoryGiB, draft.ram, draft.diskMiB)
+  const suggestedGuest = media.find(iso => iso.id === draft.isoId)?.guest
+  const applyPreset = (guest: LiveGuest) => setDraft(current => ({ ...current, os: guest, ram: liveGuestPresets[guest].ram, bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off' }))
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -32,9 +35,17 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       <h3>{existing ? 'Edit machine configuration' : 'Create machine profile'}</h3>
       <p>Configure guest memory, installation media, and local storage.</p>
       <div className="field"><label htmlFor="machine-name">Machine name</label><input id="machine-name" required maxLength={40} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></div>
-      <div className="field"><label htmlFor="guest-os">Operating system</label><select id="guest-os" value={draft.os} onChange={event => setDraft({ ...draft, os: event.target.value as Profile['os'] })}><option>FreeDOS</option><option>Other 32-bit x86</option></select></div>
+      <div className="field"><label htmlFor="guest-os">Operating system</label><select id="guest-os" value={draft.os} onChange={event => {
+        const os = event.target.value as Profile['os']
+        if (isLiveGuest(os)) applyPreset(os)
+        else setDraft({ ...draft, os })
+      }}>{Object.keys(guestCompatibility).map(os => <option key={os}>{os}</option>)}</select></div>
       <div className="field"><label htmlFor="guest-memory">Memory</label><select id="guest-memory" value={draft.ram} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })}>{guestMemoryOptions.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
       <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
+      {suggestedGuest && <div className="field">
+        <p>{suggestedGuest} image identified · {liveGuestPresets[suggestedGuest].status}</p>
+        <button className="btn" type="button" onClick={() => applyPreset(suggestedGuest)}>Use suggested preset</button>
+      </div>}
       <div className="field"><label htmlFor="virtual-disk">Virtual hard disk</label><select id="virtual-disk" disabled={Boolean(profile.diskMiB)} value={draft.diskMiB ?? 0} onChange={event => setDraft({ ...draft, diskMiB: Number(event.target.value) || undefined })}><option value={0}>No virtual disk</option>{diskSizes.map(size => <option key={size} value={size}>{size} MiB</option>)}</select></div>
       <div className="field">
         <label htmlFor="boot-order">Boot order</label>

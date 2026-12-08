@@ -7,3 +7,4 @@
 - V0.5 — Cross-browser performance and resource limits.
 - V0.6 — Optional isolated NE2000 link with an in-browser IPv4 ping peer.
 - V0.7 — Guest speaker and Sound Blaster audio output, selectable NE2000 and VirtIO network adapters.
+- V0.8 — Tiny Core Linux and Android-x86 live presets with on-device ISO recognition.

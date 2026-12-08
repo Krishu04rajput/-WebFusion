@@ -138,6 +138,9 @@ export function Workspace() {
       const stored = await library.file(profile.isoId)
       const iso = media.find(item => item.id === profile.isoId)
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
+      if (iso.guest === 'Tiny Core Linux 11.0' && !disk) {
+        return { liveDisk: await stored.file.arrayBuffer() }
+      }
       return { media: new File([stored.file], iso.name), disk }
     }, display.current!))
   }
@@ -310,7 +313,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.7 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V0.8 &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

@@ -35,3 +35,7 @@ The v86 adapter listens to the pinned NE2000 transmit event and delivers a respo
 The selected network adapter configures the v86 PCI device. Both adapters use the same private Ethernet peer when the isolated link is enabled. Legacy profiles keep NE2000 and disconnected networking unless already configured.
 
 v86 manages PC speaker and Sound Blaster 16 audio and its context lifecycle. The app inserts a muted master gain between the pinned v86 stereo mixer and the browser destination. The guest cannot change this gain. The console unmutes via a user gesture and uses a gain of 0.15.
+
+## V0.8 live guest presets
+
+ISO inspection checks BIOS bootability before streaming the SHA-256 for matching-size preset candidates. Only exact images receive a suggestion. Existing ISO records stay readable. The standalone Tiny Core ISO uses a temporary IDE disk to match the pinned v86 demo. Its guest writes stay in memory and do not alter the imported ISO. Android retains the regular asynchronous CD-ROM path.

@@ -45,7 +45,7 @@ export class Machine {
         abort.signal.throwIfAborted()
         const devices = await load()
         const preferred = profile.bootOrder ?? 'auto'
-        const firstBootDevice = preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
+        const firstBootDevice = devices.liveDisk ? 'disk' : preferred === 'auto' ? (devices.media ? 'cdrom' : 'disk') : preferred
         abort.signal.throwIfAborted()
         this.guest = await this.engine.boot({
           memoryMiB: profile.ram, network: profile.network ?? 'off', networkAdapter: profile.networkAdapter ?? 'ne2k',

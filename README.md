@@ -1,4 +1,4 @@
-# WEBCORE V0.7
+# WEBCORE V0.8
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -82,3 +82,9 @@ The peer answers ARP and IPv4 ping within the current VM session. It provides no
 In machine settings, enable **Guest sound** to connect v86's PC speaker and Sound Blaster 16 output to Web Audio. The console starts muted. Choose **Unmute sound** to allow playback. Sound Blaster software may need a guest driver or its own sound settings.
 
 Select **NE2000** for FreeDOS or another guest with an NE2000 driver. Select **VirtIO** for a guest with a VirtIO network driver. Adapter choice controls the emulated hardware. **Guest networking** controls whether it connects to the browser-local ping peer.
+
+## Try the live Linux and Android presets
+
+Download the [Tiny Core Linux 11.0 image](https://i.copy.sh/TinyCore-11.0.iso), or run `bash scripts/live-os-fixtures.sh` to fetch both test images from the pinned v86 demo. In **New machine**, choose **Browse ISO**, select the image, and choose **Use suggested preset**. Suggestions use the full SHA-256 of the file. Other BIOS-bootable ISOs can still be attached manually.
+
+Leave **Virtual hard disk** empty for live boot. The exact Tiny Core image boots from a temporary IDE disk and uses 256 MiB of guest RAM. The Android-x86 4.4 preset uses 512 MiB. Android is experimental, and the home screen has yet to be verified in WEBCORE. Guest networking defaults to disconnected.

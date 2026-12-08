@@ -1,5 +1,6 @@
 export interface BootMedia {
   media?: File
+  liveDisk?: ArrayBuffer
   disk?: { image: ArrayBuffer; checkpoint(): Promise<void> }
 }
 

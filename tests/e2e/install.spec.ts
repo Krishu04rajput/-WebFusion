@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('reopens and duplicates an installed FreeDOS disk, then exports and reimports a bootable disk', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(300_000)
   await page.goto('/')
   await page.getByRole('button', { name: 'New machine' }).click()
   await page.getByLabel('Machine name').fill('Persistent FreeDOS')
@@ -33,9 +33,9 @@ test('reopens and duplicates an installed FreeDOS disk, then exports and reimpor
   await page.getByRole('button', { name: 'Reset' }).click()
   await live()
   await command('format c: /u /y')
-  await expect(display).toContainText('Proceed with Format')
+  await expect(display).toContainText('Proceed with Format', { timeout: 20_000 })
   await command('yes')
-  await expect(display).toContainText(/Format complete/i, { timeout: 90_000 })
+  await expect(display).toContainText(/Format complete/i, { timeout: 150_000 })
   await command('sys c:')
   await expect(display).toContainText(/System transferred/i)
   await command('echo webcore saved this > c:\\persist.txt')

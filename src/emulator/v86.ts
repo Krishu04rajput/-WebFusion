@@ -31,9 +31,10 @@ function attachAudioOutput(runtime: V86) {
 }
 
 export const v86Engine: Engine = {
-  async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, display, signal, status }) {
+  async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, liveDisk, display, signal, status }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
+    const hardDisk = disk?.image ?? liveDisk
     const root = `${import.meta.env.BASE_URL}emulator/`
     const [module, bios, vgaBios, wasm] = await Promise.all([
       import('v86'),
@@ -85,7 +86,7 @@ export const v86Engine: Engine = {
             vga_bios: { buffer: vgaBios },
             // v86 supports File in buffer_from_object, but omits it from its browser typings.
             cdrom: media ? { buffer: media, async: true } as unknown as V86Image : undefined,
-            hda: disk ? { buffer: disk.image } : undefined,
+            hda: hardDisk ? { buffer: hardDisk } : undefined,
             memory_size: memoryMiB * 1024 * 1024,
             vga_memory_size: 4 * 1024 * 1024,
             boot_order: firstBootDevice === 'cdrom' ? 0x213 : 0x132,

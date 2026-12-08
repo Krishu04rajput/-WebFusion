@@ -1,3 +1,5 @@
+import type { LiveGuest } from '../core/guest-presets'
+
 const sector = 2048
 const ascii = new TextDecoder()
 
@@ -6,6 +8,7 @@ export interface IsoMetadata {
   name: string
   size: number
   type: 'BIOS El Torito'
+  guest?: LiveGuest
 }
 export interface IsoImage extends IsoMetadata {
   file: Blob

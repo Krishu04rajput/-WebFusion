@@ -39,3 +39,9 @@ The Chromium networking test boots the official FreeDOS LiveCD, loads its NE2000
 ## V0.7 device coverage
 
 The Chromium device test uses FreeDOS DEBUG to check the selected VirtIO network controller's PCI vendor and device ID. It programs the guest PIT and PC speaker, then measures Web Audio output before unmuting, after unmuting, and after muting. The existing NE2000 test continues to verify guest ping. A VirtIO guest driver round trip and Sound Blaster PCM playback are outside this coverage.
+
+## V0.8 guest preset checks
+
+`bash scripts/live-os-fixtures.sh` downloads and verifies the exact [pinned v86 demo media](https://github.com/copy/v86/blob/3d290f2/src/browser/main.js). The Chromium preset tests check exact image recognition, configuration, and saving the profile. Fixtures are excluded from Git and Vercel.
+
+Tiny Core's CD-ROM path had trouble loading desktop extensions. Attaching the exact ISO as a temporary IDE disk reached the graphical desktop. A separate text-mode start verified keyboard input and opened a graphical terminal by adding `aterm` to the live session’s `.X.d` startup directory and running `startx`. Android reached the live boot menu. VESA mode detected the media at `/dev/sr0` and did not reach the home screen during testing.
