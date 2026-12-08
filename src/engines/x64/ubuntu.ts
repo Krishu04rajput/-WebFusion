@@ -1,7 +1,7 @@
 import type { serialChannel } from './serial'
 
 export const ubuntuArchive = 'ubuntu-shell-26.04.1-amd64.bin'
-const checksum = 'cba3396f255fc6d41480210c7cf4e675d09d3ce45131e9714999993729ada900'
+const checksum = '4f38d4e512df4e96cb7160686e80f02b90ed8b4d57ea07e59e8da2a7f1ef6968'
 export const ubuntuReady = 'WEBCORE-UBUNTU-TRANSFER'
 
 export async function loadUbuntu(signal: AbortSignal) {
@@ -16,7 +16,7 @@ export async function loadUbuntu(signal: AbortSignal) {
 }
 
 export function ubuntuBootstrap() {
-  return `mkdir -p /tmp/webcore-ubuntu; stty -echo; printf '\\n%s%s\\n' WEBCORE-UBUNTU- TRANSFER; while IFS= read -r frame; do if [ "$frame" = END ]; then break; fi; size=\${frame%%:*}; payload=\${frame#*:}; if [ "\${#payload}" = "$size" ]; then printf %s "$payload"; printf '\\n%s%s\\n' WC- ACK >&2; else printf '\\n%s%s\\n' WC- RETRY >&2; fi; done > /tmp/webcore-ubuntu.b64; stty sane; if base64 -d /tmp/webcore-ubuntu.b64 | tar -xz -C /tmp/webcore-ubuntu; then chroot /tmp/webcore-ubuntu /bin/bash --noprofile --norc -c 'cat /etc/os-release; exec /bin/bash --noprofile --norc -i'; else printf '%s %s\\n' 'Ubuntu extraction' failed; fi\r`
+  return `mkdir -p /tmp/webcore-ubuntu; stty -echo; printf '\\n%s%s\\n' WEBCORE-UBUNTU- TRANSFER; while IFS= read -r frame; do if [ "$frame" = END ]; then break; fi; size=\${frame%%:*}; payload=\${frame#*:}; if [ "\${#payload}" = "$size" ]; then printf %s "$payload"; printf '\\n%s%s\\n' WC- ACK >&2; else printf '\\n%s%s\\n' WC- RETRY >&2; fi; done > /tmp/webcore-ubuntu.b64; stty sane; if base64 -d /tmp/webcore-ubuntu.b64 | tar -xz -C /tmp/webcore-ubuntu; then chroot /tmp/webcore-ubuntu /bin/bash --noprofile --norc -c 'cat() { local line; while IFS= read -r line; do printf "%s\\n" "$line"; done < "$1"; }; export -f cat; cat /etc/os-release; export PS1="ubuntu-x64# "; exec /bin/bash --noprofile --norc -i'; else printf '%s %s\\n' 'Ubuntu extraction' failed; fi\r`
 }
 
 export class UbuntuTransfer {

@@ -78,7 +78,7 @@ export function X64Lab({ x86Active }: { x86Active: boolean }) {
             return
           } else if (stage === 'transfer' && tail.includes('Ubuntu extraction failed')) {
             finish('Ubuntu Base could not be extracted in the guest.')
-          } else if (stage === 'transfer' && tail.includes('VERSION_ID="26.04"') && /bash-[^\r\n]*# /.test(tail)) {
+          } else if (stage === 'transfer' && tail.includes('VERSION_ID="26.04"') && tail.includes('ubuntu-x64# ')) {
             stage = 'ready'
             window.clearTimeout(timeout)
             setInputReady(true)
