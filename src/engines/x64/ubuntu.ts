@@ -1,7 +1,6 @@
 import type { serialChannel } from './serial'
 
 export const ubuntuArchive = 'ubuntu-shell-26.04.1-amd64.bin'
-const checksum = '4f38d4e512df4e96cb7160686e80f02b90ed8b4d57ea07e59e8da2a7f1ef6968'
 export const ubuntuReady = 'WEBCORE-UBUNTU-TRANSFER'
 
 export async function loadUbuntu(signal: AbortSignal) {
@@ -9,6 +8,9 @@ export async function loadUbuntu(signal: AbortSignal) {
   if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) {
     throw new Error('Ubuntu Base is missing. Run scripts/x64-ubuntu-fixture.sh.')
   }
+  const manifest = await fetch(`${import.meta.env.BASE_URL}emulator/ubuntu-shell.sha256`, { signal })
+  const checksum = (await manifest.text()).trim()
+  if (!manifest.ok || !/^[0-9a-f]{64}$/.test(checksum)) throw new Error('Ubuntu shell checksum manifest is missing.')
   const bytes = new Uint8Array(await response.arrayBuffer())
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== checksum) throw new Error('Ubuntu Base checksum mismatch.')
