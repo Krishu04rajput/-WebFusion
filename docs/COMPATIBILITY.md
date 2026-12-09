@@ -12,7 +12,7 @@ WEBCORE uses 32-bit x86 v86 with SeaBIOS. x86-64, ARM, and UEFI-only guests are 
 
 The library reports **Supported** for exact verified images, **Experimental** for structurally bootable BIOS media without a verified guest, **Unsupported** for media without the required default BIOS entry, and **Invalid ISO** on invalid or incomplete structures. EFI loader filenames can identify some architectures. An x86 BIOS record alone does not identify the installed guest's bitness. Validation checks structure and a streamed fingerprint. It does not verify every filesystem or guest file.
 
-The v86 RAM ceiling is 2047 MiB. WEBCORE separately sets a conservative session budget based on the approximate browser device-memory hint. Disk targets extend to 32 GiB, but browser quota, guest filesystem and IDE compatibility govern usable capacity. Sparse provisioning avoids allocating blank sectors. Raw exports and restored archives use the full virtual capacity.
+The v86 RAM ceiling is 2047 MiB. WEBCORE separately sets a conservative session budget based on the approximate browser device-memory hint. Disk targets extend to 128 GiB, but browser quota, guest filesystem and IDE compatibility govern usable capacity. Sparse provisioning avoids allocating blank sectors. Raw exports and restored archives use the full virtual capacity.
 
 NE2000 has a verified FreeDOS packet-driver path to the optional isolated ARP and IPv4 ping peer. VirtIO has a verified PCI device, and driver traffic remains unverified. No gateway, internet, host, DNS, DHCP, or cross-VM routing is configured. The console supports PC speaker and Sound Blaster output via Web Audio. Playback requires user interaction. Sound Blaster PCM remains unverified.
 

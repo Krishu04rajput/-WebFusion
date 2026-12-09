@@ -54,7 +54,7 @@ GitHub Actions checks types, lint, unit tests, the static build, and Playwright.
 
 ## Scope
 
-FreeDOS and Tiny Core Linux are verified with the exact fixtures in the compatibility guide. Android-x86 and ReactOS are experimental. The workspace persists profiles, ISO images, and IDE writes in IndexedDB. Virtual disk capacities are configurable up to 32 GiB, subject to browser storage quota and guest support. Physical keyboard and pointer capabilities depend on the device.
+FreeDOS and Tiny Core Linux are verified with the exact fixtures in the compatibility guide. Android-x86 and ReactOS are experimental. The workspace persists profiles, ISO images, and IDE writes in IndexedDB. Virtual disk capacities are configurable up to 128 GiB, subject to browser storage quota and guest support. Physical keyboard and pointer capabilities depend on the device.
 
 See [architecture](docs/ARCHITECTURE.md), [compatibility](docs/COMPATIBILITY.md), [testing](docs/TESTING.md), and [roadmap](docs/ROADMAP.md).
 
@@ -72,7 +72,7 @@ Stop a machine before choosing **Duplicate**. The copy inherits its boot order, 
 
 ## Back up or restore a disk
 
-Open **Storage** and choose **Export saved disk** to download a raw image of the most recent completed save. To restore it, choose **Import disk**. A sector-aligned raw image from 1 MiB to 32 GiB opens as a new machine. Raw images include unused sectors, so exports use the full virtual capacity. Browser and filesystem download limits still apply.
+Open **Storage** and choose **Export saved disk** to download a raw image of the most recent completed save. To restore it, choose **Import disk**. A sector-aligned raw image from 1 MiB to 128 GiB opens as a new machine. Raw images include unused sectors, so exports use the full virtual capacity. Browser and filesystem download limits still apply.
 
 If a disk save fails, the VM stays paused with its current changes still in memory. Free space and retry **Stop**, or choose **Download current disk** in the console before closing the tab. Importing the recovery image creates a separate machine.
 
@@ -80,7 +80,7 @@ Use **Virtual machines → Export machine** for a .webcore file containing the p
 
 ## Performance and compatibility
 
-**Performance** shows the running guest's measured instruction rate, configured RAM, and browser-reported device hints. **Settings** lists available browser features and guest compatibility. Guest RAM is configurable from 1 to 2047 MiB subject to the session budget. WEBCORE uses a quarter of the browser's reported device memory, or a conservative 512 MiB ceiling when the browser provides no hint. The v86 CPU runs on the main thread. ISO validation and SHA-256 hashing run in a worker when available.
+**Performance** shows the running guest's measured instruction rate, configured RAM, and browser-reported device hints. **Settings** lists available browser features and guest compatibility. Guest RAM is configurable from 1 to 2047 MiB subject to the session budget. WEBCORE uses 40% of the browser’s reported device memory, or a conservative 768 MiB budget when the browser provides no hint. The v86 CPU runs on the main thread. ISO validation and SHA-256 hashing run in a worker when available.
 
 WEBCORE uses Web Locks to allow one active guest across tabs on the same origin. With no Web Locks API, each tab still allows one active guest. Stop a machine to release its slot.
 
