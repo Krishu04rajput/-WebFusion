@@ -6,9 +6,9 @@ export const minimumRamMiB = 1
 export const maximumRamMiB = Math.floor((2 ** 31 - 131072) / 1048576)
 export const guestMemoryOptions = [16, 32, 64, 128, 256, 512, 768, 1024, 1536, maximumRamMiB] as const
 
-export const diskSizes = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768] as const
-// Application target ceiling. Even 32 GiB is below the v86 IDE 28-bit LBA boundary.
-export const maximumDiskMiB = 32768
+export const diskSizes = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072] as const
+// 128 GiB contains 2^28 sectors. Modern guests can use the controller’s LBA48 path.
+export const maximumDiskMiB = 131072
 
 export function validDiskSize(size: number) {
   return Number.isFinite(size) && Number.isSafeInteger(size * 2048) && size >= 1 && size <= maximumDiskMiB
@@ -26,6 +26,11 @@ export const guestRequirements = {
   FreeDOS: { minimumRam: 4, ram: 32, minimumDisk: 0, disk: 64, capability: 'BIOS, IDE and VGA' },
   'Tiny Core Linux 11.0': { minimumRam: 128, ram: 256, minimumDisk: 0, disk: 0, capability: 'BIOS, hybrid live image and VGA' },
   'Android-x86 4.4': { minimumRam: 256, ram: 512, minimumDisk: 0, disk: 0, capability: 'BIOS and VESA graphics' },
+  'Android-x86 5.1': { minimumRam: 512, ram: 1024, minimumDisk: 0, disk: 8192, capability: 'BIOS and VESA graphics' },
+  'Android-x86 6.0': { minimumRam: 512, ram: 1024, minimumDisk: 0, disk: 8192, capability: 'BIOS and VESA graphics' },
+  'Android-x86 7.1': { minimumRam: 512, ram: 1024, minimumDisk: 0, disk: 8192, capability: 'BIOS and VESA graphics' },
+  'Android-x86 8.1': { minimumRam: 512, ram: 1536, minimumDisk: 0, disk: 8192, capability: 'BIOS and VESA graphics' },
+  'Android-x86 9.0': { minimumRam: 512, ram: 1536, minimumDisk: 0, disk: 8192, capability: 'BIOS and VESA graphics' },
   ReactOS: { minimumRam: 64, ram: 256, minimumDisk: 512, disk: 2048, capability: 'BIOS, IDE and VGA' },
   'Other 32-bit x86': { minimumRam: 1, ram: 64, minimumDisk: 0, disk: 0, capability: '32-bit x86 and BIOS' },
 } as const
@@ -34,6 +39,11 @@ export const guestCompatibility = {
   FreeDOS: 'FreeDOS 1.4 BIOS boot and disk installation verified in Chromium.',
   'Tiny Core Linux 11.0': `${liveGuestPresets['Tiny Core Linux 11.0'].status} · 32-bit live image`,
   'Android-x86 4.4': `${liveGuestPresets['Android-x86 4.4'].status} · 32-bit live CD`,
+  'Android-x86 5.1': 'Experimental · 32-bit BIOS image; installation and APK support are unverified.',
+  'Android-x86 6.0': 'Experimental · 32-bit BIOS image; installation and APK support are unverified.',
+  'Android-x86 7.1': 'Experimental · 32-bit BIOS image; installation and APK support are unverified.',
+  'Android-x86 8.1': 'Experimental · 32-bit BIOS image; installation and APK support are unverified.',
+  'Android-x86 9.0': 'Experimental · 32-bit BIOS image; installation and APK support are unverified.',
   ReactOS: 'Experimental · BIOS setup remains unverified in WEBCORE.',
   'Other 32-bit x86': 'Experimental. Check guest CPU and device requirements before importing media.',
 } as const

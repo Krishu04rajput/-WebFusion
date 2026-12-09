@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { bootOrderLabels, diskSizes, guestCompatibility, guestMemoryOptions, guestRequirements, maximumDiskMiB, maximumRamMiB, networkAdapters, validateProfile, type BootOrder, type Profile } from '../core/profiles'
-import { isLiveGuest, liveGuestPresets, type LiveGuest } from '../core/guest-presets'
+import { isLiveGuest, liveGuestPresets } from '../core/guest-presets'
 import { browserRamBudget, deviceResources, memoryAdvisory } from '../platform/resources'
 import { analyzeEngine, engineCapabilities, type EnginePreference } from '../engines/registry'
 import type { IsoMetadata } from '../media/iso'
@@ -24,10 +24,16 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
   const requirements = guestRequirements[draft.os]
   const advisory = memoryAdvisory(deviceResources().memoryGiB, draft.ram, draft.diskMiB)
   const selectedIso = media.find(iso => iso.id === draft.isoId)
-  const suggestedGuest = selectedIso?.guest
+  const detectedAndroid = `Android-x86 ${selectedIso?.androidVersion}` as Profile['os']
+  const suggestedGuest = selectedIso?.guest ?? (selectedIso?.detection?.architecture === 'x86' && Object.hasOwn(guestRequirements, detectedAndroid) ? detectedAndroid : undefined)
   const analysis = analyzeEngine(draft.engine, selectedIso)
   const x86Settings = analysis.engine === 'x86' && !['ARM', 'ARM64'].includes(analysis.architecture)
-  const applyPreset = (guest: LiveGuest) => setDraft(current => ({ ...current, os: guest, ram: liveGuestPresets[guest].ram, bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off' }))
+  const applyPreset = (guest: Profile['os']) => setDraft(current => ({
+    ...current, os: guest, ram: Math.min(guestRequirements[guest].ram, ramBudget),
+    diskMiB: current.diskMiB ?? (guest.startsWith('Android-x86') && guest !== 'Android-x86 4.4' ? 8192 : undefined),
+    bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off',
+    ...(guest.startsWith('Android-x86') ? { engine: 'x86' as const, firmware: 'BIOS' as const } : {}),
+  }))
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -46,12 +52,14 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
       <div className="field"><label htmlFor="machine-name">Machine name</label><input id="machine-name" required maxLength={40} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></div>
       <div className="field"><label htmlFor="guest-os">Operating system</label><select id="guest-os" value={draft.os} onChange={event => {
         const os = event.target.value as Profile['os']
-        if (isLiveGuest(os)) applyPreset(os)
+        if (isLiveGuest(os) || os.startsWith('Android-x86')) applyPreset(os)
         else setDraft({ ...draft, os })
       }}>{Object.keys(guestCompatibility).map(os => <option key={os}>{os}</option>)}</select></div>
       <div className="field"><label htmlFor="boot-media">Boot media</label><select id="boot-media" value={draft.isoId} onChange={event => setDraft({ ...draft, isoId: event.target.value })}><option value="">No ISO attached</option>{media.map(iso => <option key={iso.id} value={iso.id}>{iso.name}</option>)}</select></div>
       {suggestedGuest && <div className="field">
-        <p>{suggestedGuest} image identified · {liveGuestPresets[suggestedGuest].status}</p>
+        <p>{suggestedGuest} image identified · {isLiveGuest(suggestedGuest) ? liveGuestPresets[suggestedGuest].status : 'Experimental'}</p>
+        {draft.os.startsWith('Android-x86') && draft.os !== suggestedGuest && <p>The selected Android preset differs from the detected image.</p>}
+        {suggestedGuest.startsWith('Android-x86') && <p>For a blank screen, try the ISO's VESA or nomodeset boot entry when available.</p>}
         <button className="btn" type="button" onClick={() => applyPreset(suggestedGuest)}>Use suggested preset</button>
       </div>}
       <div className="field">

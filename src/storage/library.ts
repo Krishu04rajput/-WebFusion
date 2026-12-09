@@ -210,7 +210,7 @@ export class Library {
   }
 
   async growDisk(profile: Profile, diskMiB: number) {
-    if (!validDiskSize(diskMiB) || diskMiB <= (profile.diskMiB ?? 0)) throw new Error('Choose a larger virtual disk capacity up to 32 GiB.')
+    if (!validDiskSize(diskMiB) || diskMiB <= (profile.diskMiB ?? 0)) throw new Error('Choose a larger virtual disk capacity up to 128 GiB.')
     await this.write(['profiles', 'disks'], tx => {
       const profiles = tx.objectStore('profiles')
       const disks = tx.objectStore('disks')

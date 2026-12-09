@@ -13,6 +13,7 @@ export interface IsoMetadata {
   size: number
   type: IsoType
   guest?: LiveGuest
+  androidVersion?: string
   sha256?: string
   architecture?: 'x86' | 'x86-64 EFI' | 'ARM64 EFI' | 'Unknown'
   compatibility?: IsoCompatibility
@@ -26,8 +27,7 @@ function invalid(message: string): never {
   throw new Error(`INVALID ISO · ${message}`)
 }
 
-async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<NonNullable<IsoMetadata['detection']>> {
-  async function directory(offset: number, length: number, name: string) {
+async function directory(file: Blob, offset: number, length: number, name: string) {
     if (!length || length > 1024 * 1024 || offset + length > file.size) return
     const entries = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer())
     for (let index = 0; index < entries.length;) {
@@ -46,12 +46,14 @@ async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<NonNull
       index += size
     }
   }
+
+async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<NonNullable<IsoMetadata['detection']>> {
   const descriptor = new DataView(primary.buffer, primary.byteOffset, primary.byteLength)
-  const efi = await directory(descriptor.getUint32(158, true) * sector, descriptor.getUint32(166, true), 'EFI')
-  const boot = efi && await directory(efi.offset, efi.length, 'BOOT')
+  const efi = await directory(file, descriptor.getUint32(158, true) * sector, descriptor.getUint32(166, true), 'EFI')
+  const boot = efi && await directory(file, efi.offset, efi.length, 'BOOT')
   const machines = new Set<Architecture>()
   for (const name of ['BOOTX64.EFI', 'BOOTIA32.EFI', 'BOOTAA64.EFI', 'BOOTARM.EFI']) {
-    const image = boot && await directory(boot.offset, boot.length, name)
+    const image = boot && await directory(file, boot.offset, boot.length, name)
     if (!image || image.length < 70 || image.offset + image.length > file.size) continue
     const header = new DataView(await file.slice(image.offset, image.offset + 64).arrayBuffer())
     if (header.getUint16(0, true) !== 0x5a4d) continue
@@ -119,10 +121,26 @@ export async function inspectBootCatalog(file: Blob & { name: string }) {
   const bios = defaultPlatform === 0 && data.getUint8(32) === 0x88
   const efi = platforms.has(0xef)
   const type: IsoType = bios ? (efi ? 'Hybrid El Torito' : 'BIOS El Torito') : efi ? 'UEFI El Torito' : 'Other El Torito'
+  const volume = ascii.decode(primary.subarray(40, 72)).trim()
+  const androidVersion = /^Android-x86 (4\.4|5\.1|6\.0|7\.1|8\.1|9\.0)(?:\b|$)/i.exec(volume)?.[1]
+  let androidArchitecture: Architecture | undefined
+  if (androidVersion && bios) {
+    const root = descriptor.getUint32(158, true) * sector
+    const length = descriptor.getUint32(166, true)
+    const kernel = await directory(file, root, length, 'KERNEL')
+    const system = await directory(file, root, length, 'SYSTEM.SFS') ?? await directory(file, root, length, 'SYSTEM.IMG')
+    if (system && kernel && kernel.length >= 0x238 && kernel.offset + kernel.length <= file.size) {
+      const header = new DataView(await file.slice(kernel.offset, kernel.offset + 0x238).arrayBuffer())
+      if (header.getUint32(0x202, true) === 0x53726448 && header.getUint16(0x206, true) >= 0x20c) {
+        androidArchitecture = header.getUint16(0x236, true) & 1 ? 'x86-64' : 'x86'
+      }
+    }
+  }
   return {
     type,
     bios,
-    detection: efi ? await efiArchitecture(file, primary) : { architecture: 'Unknown', confidence: 'Unknown', evidence: 'BIOS boot metadata does not identify guest bitness.' } as const,
+    androidVersion: androidArchitecture ? androidVersion : undefined,
+    detection: androidArchitecture ? { architecture: androidArchitecture, confidence: 'Probable', evidence: 'Android-x86 volume and Linux kernel boot protocol flags.' } as const : efi ? await efiArchitecture(file, primary) : { architecture: 'Unknown', confidence: 'Unknown', evidence: 'BIOS boot metadata does not identify guest bitness.' } as const,
     compatibility: (bios ? 'EXPERIMENTAL' : 'UNSUPPORTED') as IsoCompatibility,
   }
 }

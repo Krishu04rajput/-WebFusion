@@ -6,8 +6,10 @@ export function deviceResources() {
 }
 
 export function browserRamBudget(memoryGiB = deviceResources().memoryGiB) {
-  // A coarse device hint, so reserve most reported memory for the browser and host.
-  return memoryGiB === undefined ? 512 : Math.min(maximumRamMiB, Math.floor(memoryGiB * 1024 / 4))
+  // Device Memory is a coarse, privacy-rounded hint. Browsers without it provide
+  // no reliable free-RAM signal. Keep headroom for Wasm, the browser and the host.
+  const hint = memoryGiB !== undefined && Number.isFinite(memoryGiB) && memoryGiB > 0 ? memoryGiB : undefined
+  return hint === undefined ? 768 : Math.min(maximumRamMiB, Math.floor(hint * 1024 * 0.4))
 }
 
 export function memoryAdvisory(memoryGiB: number | undefined, ramMiB: number, diskMiB = 0) {

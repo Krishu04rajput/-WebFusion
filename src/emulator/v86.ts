@@ -62,6 +62,9 @@ export const v86Engine: Engine = {
           signal.removeEventListener('abort', abort)
         }
         const fail = (error: unknown) => {
+          if (error instanceof RangeError && /memory|allocat/i.test(error.message)) {
+            error = new Error(`Browser could not allocate ${memoryMiB} MiB of guest RAM. Lower the RAM setting and retry.`, { cause: error })
+          }
           failed = true
           stopWaiting()
           reject(error)

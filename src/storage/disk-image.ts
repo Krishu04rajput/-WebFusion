@@ -4,7 +4,7 @@ const bytesPerMiB = 1024 * 1024
 
 export function diskImageSize(image: Blob): number {
   const size = image.size / bytesPerMiB
-  if (!validDiskSize(size)) throw new Error('Choose a sector-aligned raw disk image between 1 MiB and 32 GiB.')
+  if (!validDiskSize(size)) throw new Error('Choose a sector-aligned raw disk image between 1 MiB and 128 GiB.')
   return size
 }
 

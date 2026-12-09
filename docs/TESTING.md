@@ -73,3 +73,11 @@ The main Chromium regression suite passed all 14 tests. The unit suite passed al
 ## V0.11 Ubuntu x64 shell
 
 Prepare both optional runtime assets with `bash scripts/x64-linux-fixture.sh` and `bash scripts/x64-ubuntu-fixture.sh`. Build with `npm run build` and run `npm run test:e2e -- --project=chromium tests/e2e/ubuntu.spec.ts`. Chromium reached the Ubuntu Base 26.04.1 LTS prompt in about 90 seconds, displayed the release metadata from inside the Ubuntu filesystem, and ran `dpkg --print-architecture` with output `amd64`. The checks exercise Ubuntu userspace and the emulated Linux serial link. A separate unit test checks retry, acknowledgement, framing and completion.
+
+## Hardware and Android upgrade
+
+The pinned v86 IDE code reports the drive's sector count and implements extended reads with the low 32 LBA bits. It multiplies the sector number by the sector size without truncating the byte offset to 32 bits. The 128 GiB capacity probe boots a guest program at 2047 MiB RAM and uses BIOS INT 13h to read LBA 268435455, the last sector. The fixture stores two IndexedDB pages, and the storage tests separately grow a sparse disk and checkpoint a high-offset write. Older guest drivers can impose their own limits. Raw exports of very large disks still require space for the full image.
+
+The pinned v86 RAM path uses a signed 32-bit RAM size and aligns it to 128 KiB. Memory64 changes WebAssembly addressing but does not change this emulator's RAM arithmetic. Prepared x64 shells still have image-defined memory. The browser budget is a heuristic based on Device Memory, with a 768 MiB fallback when the hint is absent. It is independent of the engine ceiling.
+
+Android ISO inspection requires an Android-x86 volume, a system image, and a Linux boot protocol header before inferring 32- or 64-bit architecture. The exact Android 9 r2 ISO with SHA-256 `91cedb534ba095a0c9b3eceede4147967fd27beea9bba640776f787dc3555021` passed the 32-bit BIOS metadata check. An EFI executable alone can describe a different architecture from the Linux kernel, and unknown BIOS media previously required manually choosing X86.

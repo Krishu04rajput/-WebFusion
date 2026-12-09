@@ -291,7 +291,7 @@ export function Workspace() {
             <div><strong>{profile.name}</strong><small>{profile.diskMiB} MiB IDE disk · {formatBytes(saved?.bytes ?? 0)} stored · {saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString()}` : saved ? 'Saved disk' : 'Empty disk'}</small></div>
             <div className="actions">
             <button className="btn" disabled={writing || (active && session.id === profile.id)} onClick={() => {
-              const value = window.prompt('New disk capacity in MiB (maximum 32768)', String(profile.diskMiB))
+              const value = window.prompt('New disk capacity in MiB (maximum 131072)', String(profile.diskMiB))
               if (value !== null && window.confirm(`Grow the virtual disk to ${value} MiB? The guest partitions will retain their existing sizes.`)) {
                 perform(async () => { await library.growDisk(profile, Number(value)); await refresh() })
               }
@@ -303,7 +303,7 @@ export function Workspace() {
           </div>
         })}
         {!profiles.some(profile => profile.diskMiB) && <div className="empty">Import a disk or add one in machine configuration.</div>}
-        <p className="plain-note">Import a sector-aligned raw image up to 32 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
+        <p className="plain-note">Import a sector-aligned raw image up to 128 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Engines' && <div className="setting-row">
@@ -375,6 +375,15 @@ export function Workspace() {
             const diagnostic = diagnose(session.detail)
             return <p><strong>{diagnostic.title}</strong> · {diagnostic.details} {diagnostic.action}</p>
           })()}
+          <button className="btn" onClick={() => perform(async () => {
+            if (!navigator.clipboard) throw new Error('Clipboard access is unavailable. Use Export diagnostics.')
+            await navigator.clipboard.writeText(JSON.stringify({
+              activity: session.activity, diagnostic: diagnose(session.detail),
+              configuration: { engine: consoleEngine?.engine, ramMiB: consoleProfile.ram, diskMiB: consoleProfile.diskMiB, bootOrder: consoleProfile.bootOrder },
+              browser: support,
+            }, null, 2))
+            setNotice('Diagnostics copied.')
+          })}>Copy diagnostics</button>
           <button className="btn" onClick={() => downloadDisk(new Blob([JSON.stringify({
             activity: session.activity, diagnostic: diagnose(session.detail),
           }, null, 2)], { type: 'application/json' }), 'webcore-runtime', 'json')}>Export diagnostics</button>

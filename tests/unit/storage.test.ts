@@ -82,17 +82,17 @@ test('duplicates the saved disk under independent ownership', async () => {
   expect((await (await storage.openDisk(copy))!.read(0, 1))[0]).toBe(7)
 })
 
-test('grows a saved disk sparsely to 32 GiB and preserves both old and new sectors', async () => {
+test('grows a saved disk sparsely to 128 GiB and preserves both old and new sectors', async () => {
   const storage = new Library('test-grow')
   const owner = { ...profile, isoId: '', diskMiB: 512 }
   await storage.saveProfile(owner)
   const original = (await storage.openDisk(owner))!
   await original.write(510, Uint8Array.of(0x55, 0xaa))
   await original.checkpoint()
-  await storage.growDisk(owner, 32768)
+  await storage.growDisk(owner, 131072)
   const [grown] = await storage.profiles()
   const disk = (await storage.openDisk(grown))!
-  expect(disk.bytes).toBe(32 * 1024 ** 3)
+  expect(disk.bytes).toBe(128 * 1024 ** 3)
   expect(await disk.read(510, 2)).toEqual(Uint8Array.of(0x55, 0xaa))
   expect(await disk.read(disk.bytes - 1, 1)).toEqual(Uint8Array.of(0))
   await disk.write(disk.bytes - 1, Uint8Array.of(43))
