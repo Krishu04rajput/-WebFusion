@@ -2,6 +2,7 @@
 """Native WEBCORE window for selecting and launching local QEMU machines."""
 import json
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from pathlib import Path
@@ -160,5 +161,7 @@ class Launcher:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    Launcher(root)
+    launcher = Launcher(root)
+    if sys.argv[1:] == ["--smoke-test"]:
+        root.after_idle(launcher.close)
     root.mainloop()

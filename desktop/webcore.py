@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import shutil
+import sys
 import struct
 import subprocess
 import tempfile
@@ -144,7 +145,12 @@ def export_archive(machine, destination, include_iso=False):
 def qemu_arguments(machine, architecture, memory, cpus, accelerator, cd_first):
     if not 16 <= memory <= 32768 or not 1 <= cpus <= 16:
         raise ValueError("Choose 16–32768 MiB of guest RAM and 1–16 virtual CPUs.")
-    binary = shutil.which({"x86": "qemu-system-i386", "x64": "qemu-system-x86_64"}[architecture])
+    executable = {"x86": "qemu-system-i386", "x64": "qemu-system-x86_64"}[architecture]
+    binary = shutil.which(executable)
+    if not binary and sys.platform == "darwin":
+        binary = shutil.which(executable, path="/opt/homebrew/bin:/usr/local/bin")
+    if not binary and sys.platform == "win32":
+        binary = shutil.which(executable, path=r"C:\Program Files\qemu")
     if not binary:
         raise ValueError(f"Install QEMU for {architecture} and place its executable on PATH.")
     host = platform.machine().lower()
