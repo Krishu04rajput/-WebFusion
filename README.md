@@ -124,3 +124,7 @@ npm run dev
 ```
 
 In **Engines**, select **Ubuntu Base 26.04.1 LTS x64** and start the guest. The fixture script verifies Canonical’s archive and packages a compact shell with Bash, dpkg, and grep. WEBCORE verifies that smaller payload and transfers it into the emulated guest over its serial link. The transfer can take a few minutes. The Ubuntu shell runs in a temporary chroot using the prepared guest's Linux kernel. Run `cat /etc/os-release` and `dpkg --print-architecture` to check the userspace release and architecture. Full Ubuntu kernel and desktop boot, arbitrary ISO installation, internet access, and persistent x64 disks remain unavailable.
+
+## License
+
+WEBCORE source code is available under the [MIT License](LICENSE). Bundled emulator and firmware components retain their original terms in [third-party notices](public/emulator/NOTICE.txt).
