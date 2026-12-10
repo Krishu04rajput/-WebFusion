@@ -1,3 +1,5 @@
+import { Download } from './Download'
+import { Snapshots } from './Snapshots'
 import { X64Lab } from './X64Lab'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { diagnose } from '../core/diagnostics'
@@ -19,7 +21,7 @@ const library = new Library()
 const engines = new EngineManager({ x86: v86Engine })
 const machine = new Machine({ boot: options => engines.resolve(options.engineId ?? 'x86').boot(options) })
 const support = capabilities()
-const pages = ['Overview', 'Virtual machines', 'ISO library', 'Storage', 'Performance', 'Engines', 'Settings'] as const
+const pages = ['Overview', 'Virtual machines', 'ISO library', 'Storage', 'Performance', 'Engines', 'Settings', 'Download'] as const
 type Page = typeof pages[number] | 'Console'
 
 const descriptions: Record<Page, string> = {
@@ -28,6 +30,7 @@ const descriptions: Record<Page, string> = {
   'ISO library': 'Installation media stored on this device.',
   Storage: 'Browser-managed storage for this workspace.',
   Performance: 'Runtime allocation and browser capabilities.',
+  Download: 'Official packages and installation instructions.',
   Engines: 'Execution backends and available virtual hardware.',
   Settings: 'Local execution and device capabilities.',
   Console: 'Guest VGA output and machine controls.',
@@ -51,6 +54,7 @@ export function Workspace() {
   const [editing, setEditing] = useState<Profile>()
   const [consoleId, setConsoleId] = useState('')
   const [storage, setStorage] = useState<Awaited<ReturnType<typeof storageStatus>>>()
+  const [snapshots, setSnapshots] = useState<Awaited<ReturnType<typeof library.snapshots>>>([])
   const [savedDisks, setSavedDisks] = useState<Awaited<ReturnType<typeof library.savedDisks>>>(new Map())
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -72,8 +76,9 @@ export function Workspace() {
   const report = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
 
   const refresh = async () => {
-    const [profiles, media, disks] = await Promise.all([library.profiles(), library.media(), library.savedDisks()])
+    const [profiles, media, disks, snapshots] = await Promise.all([library.profiles(), library.media(), library.savedDisks(), library.snapshots()])
     setSavedDisks(disks)
+    setSnapshots(snapshots)
     setProfiles(profiles)
     setMedia(media)
     void storageStatus().then(setStorage).catch(() => setStorage(undefined))
@@ -296,6 +301,15 @@ export function Workspace() {
                 perform(async () => { await library.growDisk(profile, Number(value)); await refresh() })
               }
             }}>Grow disk</button>
+            <button className="btn" disabled={writing || active} onClick={() => {
+              const name = window.prompt('Disk snapshot name', profile.name)
+              if (name === null) return
+              const description = window.prompt('Description (optional)', '')
+              if (description !== null) perform(async () => {
+                await library.createSnapshot(profile.id, crypto.randomUUID(), name, description)
+                await refresh()
+              })
+            }}>Create disk snapshot</button>
             <button className="btn" disabled={!saved || writing} onClick={() => perform(async () => {
               downloadDisk(await library.exportDisk(profile), profile.name)
             })}>Export saved disk</button>
@@ -305,6 +319,8 @@ export function Workspace() {
         {!profiles.some(profile => profile.diskMiB) && <div className="empty">Import a disk or add one in machine configuration.</div>}
         <p className="plain-note">Import a sector-aligned raw image up to 128 GiB to create a new machine. Pause or stop to save changes before exporting a disk.</p>
       </>}
+      {page === 'Storage' && <Snapshots snapshots={snapshots} library={library} perform={perform} refresh={refresh} />}
+      {page === 'Download' && <Download />}
       {page === 'Performance' && <Performance machine={machine} session={session} />}
       {page === 'Engines' && <div className="setting-row">
         <div><strong>X86 ENGINE</strong><small>{engineCapabilities.x86.devices}</small><small>BIOS · 1 virtual CPU · {engineCapabilities.x86.maximumRamMiB} MiB engine limit</small></div>

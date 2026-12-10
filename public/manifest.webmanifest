@@ -1,0 +1,13 @@
+{
+  "name": "WEBCORE",
+  "short_name": "WEBCORE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15191d",
+  "theme_color": "#15191d",
+  "icons": [
+    { "src": "webcore-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "webcore-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

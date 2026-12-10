@@ -14,6 +14,15 @@ interface DiskRecord {
   savedAt?: number
 }
 
+export interface SavedSnapshot {
+  id: string
+  machineId: string
+  name: string
+  description: string
+  createdAt: number
+  profile: Profile
+}
+
 function diskSize(record: DiskRecord) {
   return record.capacity ?? record.image?.size
 }
@@ -30,16 +39,25 @@ export class Library {
 
   private open() {
     this.connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(this.name, 3)
+      const request = indexedDB.open(this.name, 4)
       request.onupgradeneeded = event => {
         if (event.oldVersion < 1) {
           for (const store of ['profiles', 'media', 'files']) request.result.createObjectStore(store, { keyPath: 'id' })
         }
         if (event.oldVersion < 2) request.result.createObjectStore('disks', { keyPath: 'id' })
+        if (event.oldVersion < 4) {
+          for (const store of ['snapshots', 'snapshotDisks']) request.result.createObjectStore(store, { keyPath: 'id' })
+        }
         if (event.oldVersion < 3) request.transaction!.objectStore('media').createIndex('sha256', 'sha256')
       }
-      request.onblocked = () => reject(new Error('Close other WEBCORE tabs to upgrade local storage.'))
+      let blocked = false
+      request.onblocked = () => {
+        blocked = true
+        this.connection = undefined
+        reject(new Error('Close other WEBCORE tabs to upgrade local storage, then retry.'))
+      }
       request.onsuccess = () => {
+        if (blocked) { request.result.close(); return }
         request.result.onversionchange = () => {
           request.result.close()
           this.connection = undefined
@@ -146,6 +164,67 @@ export class Library {
     return this.write(['profiles', 'disks'], tx => {
       tx.objectStore('profiles').delete(id)
       tx.objectStore('disks').delete(id)
+    })
+  }
+
+  snapshots() { return this.read<SavedSnapshot[]>('snapshots') }
+
+  createSnapshot(machineId: string, id: string, name: string, description: string) {
+    const label = name.trim()
+    if (!label || label.length > 80 || description.length > 500) throw new Error('Enter a snapshot name up to 80 characters and a description up to 500.')
+    return this.write(['profiles', 'disks', 'snapshots', 'snapshotDisks'], tx => {
+      const owner = tx.objectStore('profiles').get(machineId)
+      owner.onsuccess = () => {
+        const profile: Profile | undefined = owner.result
+        if (!profile?.diskMiB) return tx.abort()
+        const request = tx.objectStore('disks').get(machineId)
+        request.onsuccess = () => {
+          const disk: DiskRecord | undefined = request.result
+          const bytes = profile.diskMiB! * 1048576
+          if (disk && diskSize(disk) !== bytes) return tx.abort()
+          const snapshot: SavedSnapshot = { id, machineId, name: label, description, profile, createdAt: Date.now() }
+          tx.objectStore('snapshots').add(snapshot)
+          tx.objectStore('snapshotDisks').add({ ...disk, id, capacity: bytes, revision: 1 } satisfies DiskRecord)
+        }
+      }
+    })
+  }
+
+  renameSnapshot(id: string, name: string) {
+    const label = name.trim()
+    if (!label || label.length > 80) throw new Error('Enter a snapshot name up to 80 characters.')
+    return this.write(['snapshots'], tx => {
+      const store = tx.objectStore('snapshots')
+      const request = store.get(id)
+      request.onsuccess = () => {
+        if (!request.result) return tx.abort()
+        store.put({ ...request.result, name: label })
+      }
+    })
+  }
+
+  removeSnapshot(id: string) {
+    return this.write(['snapshots', 'snapshotDisks'], tx => {
+      tx.objectStore('snapshots').delete(id)
+      tx.objectStore('snapshotDisks').delete(id)
+    })
+  }
+
+  restoreSnapshot(snapshotId: string, newId: string) {
+    return this.write(['snapshots', 'snapshotDisks', 'profiles', 'disks'], tx => {
+      const request = tx.objectStore('snapshots').get(snapshotId)
+      request.onsuccess = () => {
+        const snapshot: SavedSnapshot | undefined = request.result
+        if (!snapshot) return tx.abort()
+        const disk = tx.objectStore('snapshotDisks').get(snapshotId)
+        disk.onsuccess = () => {
+          const record: DiskRecord | undefined = disk.result
+          if (!record || diskSize(record) !== (snapshot.profile.diskMiB ?? 0) * 1048576) return tx.abort()
+          const profile: Profile = { ...snapshot.profile, id: newId, name: snapshot.name.slice(0, 40), isoId: '', bootOrder: 'disk' }
+          tx.objectStore('profiles').add(profile)
+          tx.objectStore('disks').add({ ...record, id: newId, revision: 1, savedAt: Date.now() })
+        }
+      }
     })
   }
 

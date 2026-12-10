@@ -151,3 +151,46 @@ test('retains V0.7 raw disks and preexisting duplicate ISO digests during migrat
   expect(await (await storage.file('second'))?.file.text()).toBe('old')
   expect(await (await storage.openDisk(owner))!.read(510, 1)).toEqual(Uint8Array.of(0x55))
 })
+
+test('restores immutable disk snapshots as independent machines and keeps the source disk', async () => {
+  const storage = new Library('snapshot-history')
+  const original: Profile = { ...profile, isoId: '', diskMiB: 1 }
+  await storage.saveProfile(original)
+  const disk = (await storage.openDisk(original))!
+  await disk.write(0, Uint8Array.of(10))
+  await disk.checkpoint()
+  await storage.createSnapshot(original.id, 'snapshot', 'Before updates', 'Known-good state')
+  await disk.write(0, Uint8Array.of(20))
+  await disk.checkpoint()
+  await storage.renameSnapshot('snapshot', 'Restore point')
+  const reopened = new Library('snapshot-history')
+  expect(await reopened.snapshots()).toMatchObject([{ name: 'Restore point', description: 'Known-good state' }])
+  await reopened.restoreSnapshot('snapshot', 'restored-copy')
+  const restored = (await reopened.profiles()).find(item => item.id === 'restored-copy')!
+  expect(await (await reopened.openDisk(restored))!.read(0, 1)).toEqual(Uint8Array.of(10))
+  expect(await disk.read(0, 1)).toEqual(Uint8Array.of(20))
+  await expect(reopened.restoreSnapshot('snapshot', original.id)).rejects.toThrow()
+  await reopened.removeSnapshot('snapshot')
+  expect(await reopened.snapshots()).toEqual([])
+  expect(await (await reopened.openDisk(restored))!.read(0, 1)).toEqual(Uint8Array.of(10))
+})
+
+test('adds snapshot stores to a v3 database without replacing existing data', async () => {
+  const name = 'existing-v3'
+  const owner: Profile = { ...profile, isoId: '', diskMiB: 1 }
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open(name, 3)
+    request.onupgradeneeded = () => {
+      for (const store of ['profiles', 'media', 'files', 'disks']) request.result.createObjectStore(store, { keyPath: 'id' })
+      request.transaction!.objectStore('media').createIndex('sha256', 'sha256')
+      request.transaction!.objectStore('profiles').put(owner)
+    }
+    request.onsuccess = () => { request.result.close(); resolve() }
+    request.onerror = () => reject(request.error)
+  })
+  const storage = new Library(name)
+  expect(await storage.profiles()).toEqual([owner])
+  expect(await storage.snapshots()).toEqual([])
+  await storage.createSnapshot(owner.id, 'empty-disk', 'Blank disk', '')
+  expect(await storage.snapshots()).toHaveLength(1)
+})
