@@ -84,6 +84,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         </select>
         {customRam && <label>Custom memory (MiB)<input type="number" required min={1} max={ramBudget} step={1} value={draft.ram || ''} onChange={event => setDraft({ ...draft, ram: Number(event.target.value) })} /></label>}
         <p>v86 maximum {maximumRamMiB} MiB. This session’s budget is {ramBudget} MiB{memoryGiB === undefined ? ' because this browser does not report device memory' : ' based on the browser’s device memory estimate'}. For this preset, plan for at least {requirements.minimumRam} MiB; {requirements.ram} MiB recommended.</p>
+        {draft.ram > ramBudget && <p role="status">This profile requests {draft.ram} MiB. Choose {ramBudget} MiB or less to start it in this browser.</p>}
       </div>
       <div className="field">
         <label htmlFor="virtual-disk">Virtual hard disk</label>

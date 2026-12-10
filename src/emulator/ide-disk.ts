@@ -1,39 +1,48 @@
-import type { V86 } from 'v86'
 import type { SparseDisk } from '../storage/sparse-disk'
 
-// v86's pinned browser File adapter reads the MBR before it starts the guest.
-// Only that sector is needed before the live sector handlers are installed.
-export async function diskBootstrapFile(disk: SparseDisk) {
+// v86 accepts a loadable sector buffer directly. Its geometry probe reads
+// sector zero synchronously after get_and_cache has primed that sector.
+export async function createIdeDisk(disk: SparseDisk, onError: (error: Error, recoverable: boolean) => void) {
   const mbr = await disk.read(0, 512)
-  return new class extends File {
-    override get size() { return disk.bytes }
-  }([mbr], 'webcore-disk.img')
-}
-
-interface IdeBuffer {
-  get(offset: number, length: number, done: (data: Uint8Array) => void): void
-  set(offset: number, data: Uint8Array, done: () => void): void
-}
-
-export function attachIdeDisk(runtime: V86, disk: SparseDisk, onError: (error: unknown) => void) {
-  const starter = runtime as V86 & { v86?: { cpu?: { devices?: { ide?: { primary?: { master?: { buffer?: IdeBuffer } } } } } } }
-  const buffer = starter.v86?.cpu?.devices?.ide?.primary?.master?.buffer
-  if (!buffer || typeof buffer.get !== 'function' || typeof buffer.set !== 'function') {
-    throw new Error('The pinned v86 IDE attachment is unavailable.')
-  }
-
+  const cancelledRead = new Uint8Array(0)
   let pending = Promise.resolve()
-  const queue = (operation: () => Promise<void>) => {
-    pending = pending.then(operation).catch(onError)
-  }
-  buffer.get = (offset, length, done) => queue(async () => done(await disk.read(offset, length)))
-  buffer.set = (offset, data, done) => {
-    const copy = new Uint8Array(data)
-    queue(async () => {
-      await disk.write(offset, copy)
-      done()
-      await disk.checkpointIfNeeded()
+  const queue = (detail: string, operation: () => Promise<void>) => {
+    pending = pending.then(operation).catch(error => {
+      onError(new Error(`${detail}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }), false)
     })
   }
-  return () => pending
+  return {
+    idle: () => pending,
+    buffer: {
+      byteLength: disk.bytes,
+      onload: undefined as (() => void) | undefined,
+      load() { this.onload?.() },
+      get_and_cache(offset: number, length: number, done: (data: Uint8Array) => void) {
+        if (offset !== 0 || length !== 512) throw new Error('Unexpected v86 disk geometry probe.')
+        done(mbr)
+      },
+      get_from_cache(offset: number, length: number) {
+        if (offset === 0 && length === 512) return mbr
+      },
+      get(offset: number, length: number, done: (data: Uint8Array) => void, options?: { signal?: AbortSignal }) {
+        queue(`Virtual disk read at byte ${offset} failed`, async () => {
+          // v86 ignores the result after cancellation but still releases its I/O ID.
+          const data = options?.signal?.aborted ? cancelledRead : await disk.read(offset, length)
+          done(options?.signal?.aborted ? cancelledRead : data)
+        })
+      },
+      set(offset: number, data: Uint8Array, done: () => void) {
+        const copy = new Uint8Array(data)
+        queue(`Virtual disk write at byte ${offset} failed`, async () => {
+          await disk.write(offset, copy)
+          done()
+          try {
+            await disk.checkpointIfNeeded()
+          } catch (error) {
+            onError(new Error(`Virtual disk checkpoint failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error }), true)
+          }
+        })
+      },
+    },
+  }
 }

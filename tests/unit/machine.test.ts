@@ -45,3 +45,12 @@ test('rejects missing boot devices before initializing the engine', async () => 
   expect(machine.snapshot()).toMatchObject({ phase: 'Error', detail: 'Missing boot device.' })
   expect(called).toBe(false)
 })
+
+test('can retry after a RAM budget rejection without stopping first', async () => {
+  const engine: Engine = { boot: async () => { throw new Error('Retry reached the runtime') } }
+  const machine = new Machine(engine)
+  await machine.start({ ...profile, ram: 2048 }, load, display)
+  expect(machine.snapshot()).toMatchObject({ phase: 'Error', detail: expect.stringContaining('RAM budget') })
+  await machine.start(profile, load, display)
+  expect(machine.snapshot().detail).toBe('Retry reached the runtime')
+})

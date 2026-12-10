@@ -82,7 +82,7 @@ export class Machine {
         this.abort = undefined
       }
     }
-    this.starting = startup()
+    this.starting = Promise.resolve().then(startup)
     return this.starting
   }
 

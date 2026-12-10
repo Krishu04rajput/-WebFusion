@@ -2,7 +2,7 @@ import type { V86, V86Image, V86Options } from 'v86'
 import wasmUrl from 'v86/build/v86.wasm?url'
 import fallbackUrl from 'v86/build/v86-fallback.wasm?url'
 import type { Engine } from './engine'
-import { attachIdeDisk, diskBootstrapFile } from './ide-disk'
+import { createIdeDisk } from './ide-disk'
 import { replyToFrame } from './isolated-network'
 import { loadRuntime } from './wasm'
 
@@ -35,7 +35,8 @@ export const v86Engine: Engine = {
   async boot({ memoryMiB, network, networkAdapter, audio, firstBootDevice, media, disk, liveDisk, display, signal, status, onRuntimeError }) {
     if (typeof WebAssembly === 'undefined') throw new Error('This browser cannot run WebAssembly.')
     status('Loading v86 and BIOS firmware')
-    const bootDisk = disk ? await diskBootstrapFile(disk) : undefined
+    let reportDiskError: (error: Error, recoverable: boolean) => void = onRuntimeError
+    const ide = disk && await createIdeDisk(disk, (error, recoverable) => reportDiskError(error, recoverable))
     const root = `${import.meta.env.BASE_URL}emulator/`
     const [module, bios, vgaBios, wasm] = await Promise.all([
       import('v86'),
@@ -53,8 +54,8 @@ export const v86Engine: Engine = {
     screen.append(text, canvas)
 
     let emulator: V86 | undefined
-    let ready = false
     let failed = false
+    let fatalRuntimeError: Error | undefined
     try {
       const runtime = await new Promise<V86>((resolve, reject) => {
         const stopWaiting = () => {
@@ -62,8 +63,8 @@ export const v86Engine: Engine = {
           signal.removeEventListener('abort', abort)
         }
         const fail = (error: unknown) => {
-          if (error instanceof RangeError && /memory|allocat/i.test(error.message)) {
-            error = new Error(`Browser could not allocate ${memoryMiB} MiB of guest RAM. Lower the RAM setting and retry.`, { cause: error })
+          if (error instanceof RangeError && /memory|allocat|out of bounds/i.test(error.message)) {
+            error = new Error(`v86 could not initialize ${memoryMiB} MiB of guest RAM. Lower the RAM setting and retry. (${error.message})`, { cause: error })
           }
           failed = true
           stopWaiting()
@@ -76,21 +77,28 @@ export const v86Engine: Engine = {
         try {
           emulator = new module.V86({
             wasm_fn: async imports => {
-              try {
-                const instance = await WebAssembly.instantiate(wasm, imports)
-                signal.throwIfAborted()
-                return instance.exports
-              } catch (error) {
-                fail(error)
-                // The v86 constructor attaches only a success callback to wasm_fn.
-                return new Promise<WebAssembly.Exports>(() => {})
+              const instance = await WebAssembly.instantiate(wasm, imports)
+              signal.throwIfAborted()
+              if (failed) throw new Error('v86 initialization already ended.')
+              const exports = { ...instance.exports }
+              for (const name of ['allocate_memory', 'svga_allocate_memory']) {
+                const allocate = exports[name]
+                if (typeof allocate !== 'function') continue
+                exports[name] = (bytes: number) => {
+                  try { return allocate(bytes) }
+                  catch (cause) {
+                    const detail = cause instanceof Error ? cause.message : String(cause)
+                    throw new Error(`v86 could not initialize ${memoryMiB} MiB of guest RAM. Lower the RAM setting and retry. (${name}: ${detail})`, { cause })
+                  }
+                }
               }
+              return exports
             },
             bios: { buffer: bios },
             vga_bios: { buffer: vgaBios },
             // v86 supports File in buffer_from_object, but omits it from its browser typings.
             cdrom: media ? { buffer: media, async: true } as unknown as V86Image : undefined,
-            hda: bootDisk ? { buffer: bootDisk, async: true } as unknown as V86Image : liveDisk ? { buffer: liveDisk } : undefined,
+            hda: ide ? ide.buffer as unknown as V86Image : liveDisk ? { buffer: liveDisk } : undefined,
             memory_size: memoryMiB * 1024 * 1024,
             vga_memory_size: 4 * 1024 * 1024,
             boot_order: firstBootDevice === 'cdrom' ? 0x213 : 0x132,
@@ -105,14 +113,16 @@ export const v86Engine: Engine = {
           return
         }
         const instance = emulator
+        const events = instance as unknown as { add_listener(event: string, listener: (error: unknown) => void): void }
+        events.add_listener('webcore-init-error', fail)
+        events.add_listener('webcore-runtime-error', error => {
+          const detail = error instanceof Error ? error.message : String(error)
+          fatalRuntimeError = new Error(`v86 execution stopped at ${memoryMiB} MiB guest RAM: ${detail}. Save the disk and restart the guest.`, { cause: error })
+          onRuntimeError(fatalRuntimeError)
+        })
         instance.add_listener('emulator-ready', () => {
           stopWaiting()
-          if (failed || signal.aborted) {
-            void instance.destroy().catch(console.error)
-            return
-          }
-          ready = true
-          resolve(instance)
+          if (!failed && !signal.aborted) resolve(instance)
         })
         instance.add_listener('download-error', ({ file_name }) => fail(new Error(`v86 could not read ${file_name}.`)))
       })
@@ -138,9 +148,10 @@ export const v86Engine: Engine = {
           audioError = error instanceof Error ? error.message : String(error)
         }
       }
-      const diskIdle = disk && attachIdeDisk(runtime, disk, error => {
+      reportDiskError = (error, recoverable) => {
+        if (!recoverable) fatalRuntimeError = error
         void runtime.stop().then(() => onRuntimeError(error), onRuntimeError)
-      })
+      }
       runtime.keyboard_set_enabled(false)
       runtime.mouse_set_enabled(false)
       display.replaceChildren(screen)
@@ -157,7 +168,7 @@ export const v86Engine: Engine = {
       })
       const pauseAndSave = async () => {
         await runtime.stop()
-        await diskIdle?.()
+        await ide?.idle()
         if (dirty && disk) {
           await disk.checkpoint()
           dirty = false
@@ -165,7 +176,11 @@ export const v86Engine: Engine = {
         }
       }
       return {
-        run: () => runtime.run(),
+        run: async () => {
+          if (fatalRuntimeError) throw fatalRuntimeError
+          await disk?.checkpointIfNeeded()
+          await runtime.run()
+        },
         setAudioEnabled: async enabled => {
           if (!setAudioEnabled) throw new Error(audioError)
           await setAudioEnabled(enabled)
@@ -190,8 +205,13 @@ export const v86Engine: Engine = {
         },
       }
     } catch (error) {
-      if (ready) await emulator?.destroy()
-      screen.remove()
+      try {
+        if ((emulator as (V86 & { v86?: unknown }) | undefined)?.v86) await emulator?.destroy()
+      } catch (cleanupError) {
+        console.error('Could not clean up the failed v86 startup.', cleanupError)
+      } finally {
+        screen.remove()
+      }
       throw error
     }
   },

@@ -41,3 +41,34 @@ test('boots with 2047 MiB of RAM and reads the last sector of a sparse 128 GiB d
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByLabel('Guest display')).toBeHidden()
 })
+
+test('reports a late RAM allocation failure and allows a successful retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'deviceMemory', { value: 8 })
+    const instantiate = WebAssembly.instantiate
+    let failOnce = true
+    WebAssembly.instantiate = (async (module: WebAssembly.Module, imports: WebAssembly.Imports) => {
+      const result = await instantiate(module, imports)
+      if (failOnce && typeof result.exports.allocate_memory === 'function') {
+        failOnce = false
+        return { exports: { ...result.exports, allocate_memory: () => { throw new RangeError('Injected WebAssembly memory allocation failure') } } }
+      }
+      return result
+    }) as typeof WebAssembly.instantiate
+  })
+  const pageErrors: string[] = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New machine' }).click()
+  await page.getByLabel('Machine name').fill('RAM failure probe')
+  await page.getByLabel('Memory', { exact: true }).selectOption('2047')
+  await page.getByLabel('Virtual hard disk').selectOption('131072')
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByText(/v86 could not initialize 2047 MiB of guest RAM/).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByLabel('Guest display')).toContainText(/SeaBIOS|bootable device/i)
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(page.getByLabel('Guest display')).toBeHidden()
+  expect(pageErrors).toEqual([])
+})
