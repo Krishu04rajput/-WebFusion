@@ -1,0 +1,8 @@
+WEBCORE includes v86 under the BSD 2-Clause license. See v86-LICENSE.
+Runtime source: https://github.com/copy/v86/tree/3d290f2
+
+The SeaBIOS and SeaVGABIOS images were built by the v86 project from SeaBIOS
+rel-1.16.2. Source, build configuration and license notices follow.
+https://github.com/coreboot/seabios/tree/rel-1.16.2
+https://github.com/copy/v86/tree/3d290f2/bios
+See COPYING, COPYING.LESSER and seabios.config in this directory.
