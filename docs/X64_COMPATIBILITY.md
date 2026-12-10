@@ -17,3 +17,5 @@ The experimental Debian runtime includes a prepared Linux guest and filesystem. 
 ## V0.11 Ubuntu Base shell
 
 A compact Ubuntu Base 26.04.1 LTS amd64 filesystem runs in a temporary chroot inside the prepared x64 Linux guest. It includes Ubuntu's Bash, dpkg, and grep. A fixture script derives the filesystem from Canonical's checksum-pinned release archive. WEBCORE verifies the derived archive before sending it through the isolated serial channel. The guest uses the prepared Linux kernel. Ubuntu Desktop and the Ubuntu installer ISO remain outside this runtime, as do Arch, modern Android, and Windows installers.
+
+The desktop launcher can select system QEMU's x86-64 emulator. A Linux BIOS disk boot verifies launcher integration. Full x64 OS installation is still a release gate for both editions.

@@ -1,0 +1,11 @@
+# V1.0 repository audit
+
+The React/Vite workspace runs v86 with BIOS, one IDE disk, VGA, input, optional audio and isolated networking. Chromium has verified FreeDOS installation and persistence. The x64 workers run prepared Debian and Ubuntu userspace sessions. They offer no arbitrary ISO, disk installation or graphical x64 machine support. ISO inspection already reads El Torito, EFI headers and Android kernel flags. The registry blocks unavailable runtimes.
+
+IndexedDB v3 stores profiles, ISOs and sparse disk checkpoints. A checkpoint rewrites the page map and imported base references. Large raw exports expand the logical capacity. OPFS would need an atomic metadata protocol, quota recovery and compatibility tests before replacing the current checkpoint path. The 128 GiB capacity is verified through the v86 BIOS. Higher capacities need new end-to-end controller tests. The single-runtime lock limits concurrent memory use. v86 executes on the UI thread, while hashing and prepared x64 guest sessions use workers.
+
+Existing archives carry a bounded JSON manifest, one raw disk and optional ISO. Keep v1 archives readable. An additive IndexedDB upgrade can store immutable disk-only snapshots. Restore as a separate VM to protect the source installation and concurrent writers. Native archive import requires bounded parsing and generated paths. QEMU should run with explicit arguments, no shell, and no host directory or guest network by default.
+
+The repository has no desktop packages or GitHub Releases. Tauri 2 offers a smaller Rust shell and narrow IPC capabilities, but does not supply a virtualization backend. A production Tauri application requires native SDKs and per-platform testing. QEMU is a practical independent backend with KVM, WHPX and HVF candidates. Firmware, native guest compatibility and signed distribution need platform-specific tests. Browser Bochs and QEMU candidates still lack a verified arbitrary-ISO-to-persistent-disk workflow in this project.
+
+Implementation order is transactional snapshots and migration tests, a release-aware Download page, then native runtime and packaging, OPFS, and independent browser x64 installation proof. Keep Vercel static and avoid labeling V1.0 stable until the platform acceptance checks pass.

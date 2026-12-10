@@ -1,4 +1,4 @@
-# WEBCORE V0.11
+# WEBCORE V1.1 Preview
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 
@@ -128,3 +128,9 @@ In **Engines**, select **Ubuntu Base 26.04.1 LTS x64** and start the guest. The 
 ## License
 
 WEBCORE source code is available under the [MIT License](LICENSE). Bundled emulator and firmware components retain their original terms in [third-party notices](public/emulator/NOTICE.txt).
+
+## V1.0 development preview
+
+The Storage page supports disk snapshots with named restore points. Restoration creates a new disk-first VM. Use the Download page for platform instructions and published release assets.
+
+The experimental desktop launcher runs QEMU locally and can import existing browser backups. See [Desktop setup](docs/DESKTOP.md) and the [V1.0 audit](docs/V1-AUDIT.md).

@@ -17,3 +17,5 @@ The v86 RAM ceiling is 2047 MiB. WEBCORE separately sets a conservative session 
 NE2000 has a verified FreeDOS packet-driver path to the optional isolated ARP and IPv4 ping peer. VirtIO has a verified PCI device, and driver traffic remains unverified. No gateway, internet, host, DNS, DHCP, or cross-VM routing is configured. The console supports PC speaker and Sound Blaster output via Web Audio. Playback requires user interaction. Sound Blaster PCM remains unverified.
 
 Desktop and mobile browsers expose different storage, input and WebAssembly capabilities. Cross-origin isolation and SharedArrayBuffer are informational for the pinned main-thread v86 runtime. Browser-specific verification is listed in the testing guide.
+
+The V1.0 development preview adds disk snapshots and a desktop QEMU launcher. The browser compatibility classifications still apply. Desktop BIOS disk boot has been verified with a test fixture on Linux.

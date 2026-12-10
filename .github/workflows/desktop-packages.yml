@@ -1,0 +1,95 @@
+name: Desktop packages
+
+on:
+  push:
+    tags: ['desktop-build-*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller==6.16.0
+      - run: choco install nsis --yes --no-progress
+      - name: Build and smoke-test the installer
+        shell: pwsh
+        run: |
+          Push-Location desktop/package
+          python -m PyInstaller --noconfirm --windowed --name WEBCORE ../launcher.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" windows.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $install = Start-Process -FilePath (Resolve-Path webcore-windows-x64.exe) -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode) { exit $install.ExitCode }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\WEBCORE\WEBCORE.exe" -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(30000)) { $app.Kill(); throw 'GUI smoke test timed out' }
+          if ($app.ExitCode) { exit $app.ExitCode }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: desktop/package/webcore-windows-x64.exe
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller==6.16.0
+      - name: Build and verify the disk image
+        env:
+          ARCH: ${{ matrix.architecture }}
+        run: |
+          python -m PyInstaller --windowed --name WEBCORE --osx-bundle-identifier app.webcore.desktop desktop/launcher.py
+          mkdir staging
+          mv dist/WEBCORE.app staging/
+          cp LICENSE staging/
+          ln -s /Applications staging/Applications
+          hdiutil create -volname 'WEBCORE Desktop Preview' -srcfolder staging -fs HFS+ -format UDZO "webcore-macos-$ARCH.dmg"
+          hdiutil verify "webcore-macos-$ARCH.dmg"
+          mount=$(mktemp -d)
+          hdiutil attach "webcore-macos-$ARCH.dmg" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          file "$mount/WEBCORE.app/Contents/MacOS/WEBCORE"
+          codesign --verify --deep "$mount/WEBCORE.app"
+          "$mount/WEBCORE.app/Contents/MacOS/WEBCORE" --smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.architecture }}
+          path: webcore-macos-*.dmg
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies and test the package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk xvfb qemu-system-x86
+          bash desktop/package/build-deb.sh 1.1.0~preview1 "$PWD/webcore-linux-x64.deb"
+          sudo apt-get install -y ./webcore-linux-x64.deb
+          xvfb-run -a python3 /usr/lib/webcore/launcher.py --smoke-test
+          webcore --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: webcore-linux-x64.deb
+          if-no-files-found: error
