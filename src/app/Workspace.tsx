@@ -410,7 +410,7 @@ export function Workspace() {
           </ol>
         </details>
       )}
-      <footer>WEBCORE · V0.11 &nbsp; / &nbsp; Browser-native virtualization</footer>
+      <footer>WEBCORE · V1.1 PREVIEW &nbsp; / &nbsp; Browser-native virtualization</footer>
       <input type="file" aria-label="Import ISO file" accept=".iso" ref={picker} onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''

@@ -39,7 +39,7 @@ jobs:
       - run: bash desktop/tests/native-smoke.sh
       - run: |
           mkdir -p package-output
-          bash desktop/package/build-deb.sh '1.0.0~preview1' package-output/webcore-preview.deb
+          bash desktop/package/build-deb.sh '1.1.0~preview1' package-output/webcore-preview.deb
           dpkg-deb --info package-output/webcore-preview.deb
           (cd package-output && sha256sum webcore-preview.deb > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -87,3 +87,7 @@ The complete Android 9 ISO exceeded Chromium's usable local storage in the Cloud
 ## V1.0 development preview
 
 The browser tests cover additive IndexedDB migration, snapshot isolation, restore after reload, Download navigation, and the final sector of a sparse 128 GiB disk. Run the native importer and argument tests with `python3 -B -m unittest discover -s desktop -v`. The Linux QEMU 10.0 software-emulation smoke test booted a real BIOS disk and returned its serial marker. This validates native process launch and disk attachment. Full native guest installs and installer packages require separate platform testing.
+
+## V1.1 portable backups
+
+The archive contract test writes a browser v1 backup, imports it with the native CLI, edits the native disk, exports it, and verifies the returned archive using the browser reader. Python tests cover disk-first export with the installer omitted, unaligned-image rejection and preservation of existing backup files. The Chromium installation test also exercises the native CLI round-trip on a bootable FreeDOS disk.

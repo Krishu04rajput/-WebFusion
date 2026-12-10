@@ -13,4 +13,14 @@ The launcher validates lengths, uses fixed output names, creates a new directory
 
 Run `python desktop/launcher.py` with Python's Tk support installed to use the experimental native launcher window. It selects a local machine, opens QEMU's graphical guest window, reports process exit and offers a confirmed force stop. The QEMU backend has a Linux BIOS smoke test. The Tk window still needs platform acceptance testing.
 
-On a Debian-based build host, generate the local preview package with `bash desktop/package/build-deb.sh '1.0.0~preview1' /tmp/webcore-preview.deb`. CI builds this package and a checksum as workflow artifacts. The package has system dependencies on Python, Tk, and QEMU. Package metadata, extraction, and the extracted CLI have been checked. End-to-end package installation and GUI launch are pending.
+On a Debian-based build host, generate the local preview package with `bash desktop/package/build-deb.sh '1.1.0~preview1' /tmp/webcore-preview.deb`. CI builds this package and a checksum as workflow artifacts. The package has system dependencies on Python, Tk, and QEMU. Package metadata, extraction, and the extracted CLI have been checked. End-to-end package installation and GUI launch are pending.
+
+## Return a machine to WEBCORE Web
+
+Shut down the native guest, choose its machine directory in the launcher, then select **Export .webcore**. The CLI equivalent is:
+
+```sh
+python desktop/webcore.py export ./imported-machine ./return.webcore
+```
+
+Add `--include-iso` to retain the installer. In WEBCORE Web, choose **Storage → Import machine** and select the backup to create a new machine. Return archives are for BIOS x86 guests with browser-compatible disk and RAM settings. They include the full raw logical disk size and require enough free space. The destination filesystem must support hard links so the finished backup can be published atomically. Keep the guest stopped during export, including in other launchers.

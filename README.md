@@ -1,4 +1,4 @@
-# WEBCORE V0.11
+# WEBCORE V1.1 Preview
 
 Local-first x86 virtualization in a V3-style workspace. v86 runs in the browser with real VGA output, keyboard, and mouse adapters. Vercel serves only static application files.
 

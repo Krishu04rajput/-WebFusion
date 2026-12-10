@@ -16,3 +16,4 @@ Follow-up work includes persistent Android boot investigation, ReactOS guest tes
 
 - V1.0 development preview — disk-only restore points, native QEMU launcher and Download navigation.
 - Remaining release gates — transactional OPFS, browser full-system x64 installer proof, desktop GUI and lifecycle management, signed packages, platform boot checks, and published release artifacts.
+- V1.1 development preview — native-to-browser VM export, with a tested two-way archive path for BIOS x86 machines.

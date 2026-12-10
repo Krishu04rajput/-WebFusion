@@ -2,17 +2,20 @@
 """Native WEBCORE window for selecting and launching local QEMU machines."""
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from webcore import import_archive, qemu_arguments
+from webcore import export_archive, import_archive, qemu_arguments
 
 
 class Launcher:
     def __init__(self, window):
         self.window = window
         self.guest = None
+        self.exports = ThreadPoolExecutor(max_workers=1)
+        self.pending_export = None
         self.directory = tk.StringVar()
         self.architecture = tk.StringVar(value="x86")
         self.memory = tk.StringVar(value="512")
@@ -38,6 +41,8 @@ class Launcher:
         self.start_button.grid(row=5, column=0)
         self.stop_button = ttk.Button(controls, text="Force stop", command=self.stop, state="disabled")
         self.stop_button.grid(row=5, column=1, sticky="w")
+        self.export_button = ttk.Button(controls, text="Export .webcore", command=self.export_machine)
+        self.export_button.grid(row=5, column=2)
         ttk.Label(controls, textvariable=self.status, wraplength=440).grid(row=6, column=0, columnspan=3, pady=(12, 0), sticky="w")
 
     def use_directory(self, directory):
@@ -70,8 +75,45 @@ class Launcher:
         except (OSError, ValueError) as error:
             messagebox.showerror("WEBCORE import", str(error))
 
+    def export_machine(self):
+        if self.guest or self.pending_export:
+            return
+        if not self.directory.get():
+            messagebox.showinfo("WEBCORE", "Choose a machine directory first.")
+            return
+        machine = Path(self.directory.get()).resolve()
+        destination = filedialog.asksaveasfilename(
+            title="Save a browser-compatible WEBCORE backup", defaultextension=".webcore",
+            initialfile=f"{machine.name}.webcore", filetypes=[("WEBCORE backups", "*.webcore")],
+        )
+        if not destination:
+            return
+        include_iso = (machine / "install.iso").is_file() and messagebox.askyesno(
+            "Include installation ISO", "Include the installation ISO in the backup?",
+        )
+        self.start_button.state(["disabled"])
+        self.export_button.state(["disabled"])
+        self.status.set("Exporting browser-compatible backup…")
+        self.pending_export = self.exports.submit(export_archive, machine, Path(destination), include_iso)
+        self.window.after(200, self.poll_export)
+
+    def poll_export(self):
+        if not self.pending_export.done():
+            self.window.after(200, self.poll_export)
+            return
+        try:
+            self.pending_export.result()
+            self.status.set("Backup exported. Open Storage → Import machine in WEBCORE Web.")
+        except (OSError, ValueError) as error:
+            self.status.set("Backup export failed.")
+            messagebox.showerror("WEBCORE export", str(error))
+        finally:
+            self.pending_export = None
+            self.start_button.state(["!disabled"])
+            self.export_button.state(["!disabled"])
+
     def start(self):
-        if self.guest:
+        if self.guest or self.pending_export:
             return
         try:
             if not self.directory.get():
@@ -84,6 +126,7 @@ class Launcher:
             return
         self.start_button.state(["disabled"])
         self.stop_button.state(["!disabled"])
+        self.export_button.state(["disabled"])
         self.status.set("QEMU started. Use the guest window to shut down normally.")
         self.window.after(300, self.poll_guest)
 
@@ -97,6 +140,7 @@ class Launcher:
         self.guest = None
         self.start_button.state(["!disabled"])
         self.stop_button.state(["disabled"])
+        self.export_button.state(["!disabled"])
         self.status.set(f"QEMU exited with status {result}.")
 
     def stop(self):
@@ -104,9 +148,13 @@ class Launcher:
             self.guest.terminate()
 
     def close(self):
+        if self.pending_export:
+            messagebox.showinfo("WEBCORE", "Wait for the backup export to finish before closing.")
+            return
         if self.guest and self.guest.poll() is None:
             messagebox.showinfo("WEBCORE", "Shut down the guest or use Force stop before closing the launcher.")
             return
+        self.exports.shutdown(wait=False)
         self.window.destroy()
 
 

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from webcore import import_archive, qemu_arguments
+from webcore import export_archive, import_archive, qemu_arguments
 
 
 class DesktopTests(unittest.TestCase):
@@ -30,6 +30,35 @@ class DesktopTests(unittest.TestCase):
             self.assertIn("file=disk.img,format=raw,if=ide", args)
             self.assertIn("none", args)
             self.assertIn("order=dc", args)
+
+    def test_export_without_iso_is_bootable_from_disk_and_never_replaces_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            machine = root / "Example"
+            machine.mkdir()
+            (machine / "disk.img").write_bytes(bytes(1048576))
+            (machine / "install.iso").write_bytes(b"installer")
+            destination = root / "output.webcore"
+            export_archive(machine, destination)
+            data = destination.read_bytes()
+            magic, length = struct.unpack(">II", data[:8])
+            manifest = json.loads(data[8:8 + length])
+            self.assertEqual(magic, 0x5743424B)
+            self.assertEqual(manifest["isoBytes"], 0)
+            self.assertEqual(manifest["profile"]["bootOrder"], "disk")
+            self.assertEqual(len(data) - 8 - length, 1048576)
+            with self.assertRaises(ValueError):
+                export_archive(machine, destination, include_iso=True)
+            self.assertEqual(destination.read_bytes(), data)
+
+    def test_unaligned_disk_leaves_no_destination(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "disk.img").write_bytes(bytes(1048577))
+            destination = root / "output.webcore"
+            with self.assertRaisesRegex(ValueError, "sector-aligned"):
+                export_archive(root, destination)
+            self.assertFalse(destination.exists())
 
 
 if __name__ == "__main__":
