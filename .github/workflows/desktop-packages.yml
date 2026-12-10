@@ -93,26 +93,3 @@ jobs:
           name: linux-x64
           path: webcore-linux-x64.deb
           if-no-files-found: error
-
-  publish-preview:
-    if: github.ref_name == 'desktop-build-publish-preview-1'
-    needs: [windows, macos, linux]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          path: packages
-          merge-multiple: true
-      - name: Publish the checked packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          (cd packages && sha256sum webcore-windows-x64.exe webcore-macos-arm64.dmg webcore-macos-x64.dmg webcore-linux-x64.deb > SHA256SUMS)
-          gh release create v1.1.0-preview.1 packages/* \
-            --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
-            --title 'WEBCORE Desktop 1.1 Preview 1' --notes-file desktop/package/RELEASE-NOTES.md

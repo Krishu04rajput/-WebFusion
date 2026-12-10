@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { parseManifest, releaseRepository, type Artifact } from '../releases/manifest'
 
 const platforms = {
-  windows: { label: 'Windows', guide: 'Run the .exe installer and follow the setup prompts.' },
-  macos: { label: 'macOS', guide: 'Open the .dmg and drag WEBCORE to Applications. Review signing information in the release notes.' },
-  linux: { label: 'Linux', guide: 'Make the AppImage executable and launch it, or install the .deb with your package manager.' },
+  windows: { label: 'Windows', guide: 'Run the .exe installer. Install QEMU separately to start guest machines. The preview installer is unsigned.' },
+  macos: { label: 'macOS', guide: 'Open the .dmg and drag WEBCORE to Applications. Install QEMU separately, for example with brew install qemu. The preview is not notarized.' },
+  linux: { label: 'Linux', guide: 'On a supported Debian-based distribution, install the .deb with sudo apt install ./webcore-linux-x64.deb. APT installs Python, Tk and QEMU dependencies.' },
   ios: { label: 'iOS / iPadOS', guide: 'In Safari, open WEBCORE, tap Share, then Add to Home Screen. Guest compatibility follows the browser edition.' },
 }
 type Platform = keyof typeof platforms
