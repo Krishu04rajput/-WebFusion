@@ -4,7 +4,6 @@ OutFile "webcore-windows-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\WEBCORE"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
