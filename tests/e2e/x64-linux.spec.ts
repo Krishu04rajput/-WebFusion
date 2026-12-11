@@ -17,7 +17,7 @@ test('boots prepared Debian and runs a command inside the x64 guest', async ({ p
 })
 
 test('reports a missing optional runtime image and releases the slot', async ({ page }) => {
-  await page.route('**/emulator/x64-debian.wasm', route => route.fulfill({ status: 404 }))
+  await page.route(/x64-debian(?:-[0-9]+)?[.]wasm$/, route => route.fulfill({ status: 404 }))
   await page.goto('/')
   await page.getByRole('button', { name: 'Engines', exact: true }).click()
   await page.getByRole('button', { name: 'Boot Debian x64' }).click()
