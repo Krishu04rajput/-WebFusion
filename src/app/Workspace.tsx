@@ -79,7 +79,8 @@ export function Workspace() {
       enginePreference: consoleProfile.engine ?? 'legacy',
       architecture: consoleEngine?.architecture,
       confidence: consoleEngine?.confidence,
-      ramMiB: consoleProfile.ram,
+      ramMiB: session.ram ?? consoleProfile.ram,
+      configuredRamMiB: consoleProfile.ram,
       diskMiB: consoleProfile.diskMiB ?? 0,
       bootOrder: consoleProfile.bootOrder ?? 'auto',
     },
@@ -164,7 +165,12 @@ export function Workspace() {
     setScale(1)
     setAudioEnabled(false)
     const knownMedia = media.find(item => item.id === profile.isoId)
-    perform(() => machine.start(profile, async () => {
+    // This verified image has a fixed firmware-level minimum. Keep the saved
+    // profile intact and apply the minimum only while booting this exact ISO.
+    const ram = knownMedia?.guest === 'Project Iceberg N 0.11.4'
+      ? Math.max(profile.ram, guestRequirements[knownMedia.guest].minimumRam)
+      : profile.ram
+    perform(() => machine.start({ ...profile, ram }, async () => {
       if (!profile.isoId) {
         return { disk: await library.openDisk(profile), engineId: 'x86' }
       }
@@ -176,7 +182,7 @@ export function Workspace() {
       const inspected = catalog ? { ...iso, ...catalog } : iso
       const analysis = analyzeEngine(profile.engine, inspected)
       if (analysis.reason) throw new Error(analysis.reason)
-      if (iso.guest && profile.ram < guestRequirements[iso.guest].minimumRam) {
+      if (iso.guest && ram < guestRequirements[iso.guest].minimumRam) {
         throw new Error(`Insufficient RAM for ${iso.guest}. Set at least ${guestRequirements[iso.guest].minimumRam} MiB or apply its suggested preset in machine configuration.`)
       }
       const disk = await library.openDisk(profile)
@@ -361,6 +367,9 @@ export function Workspace() {
         {consoleProfile && consoleEngine && <p className="plain-note">{engineCapabilities[consoleEngine.engine].label}{!consoleEngine.reason && ` · ${consoleProfile.firmware ?? 'BIOS'}`}{consoleEngine.reason && ` · ${consoleEngine.reason}`}</p>}
         {consoleProfile && !consoleEngine?.reason && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
         {!consoleEngine?.reason && consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
+        {consoleProfile && session.id === consoleId && session.ram !== undefined && session.ram > consoleProfile.ram && (
+          <p className="plain-note">Guest RAM · {session.ram} MiB for this boot · {consoleProfile.ram} MiB saved in the profile</p>
+        )}
         {consoleMemoryAdvisory && !consoleEngine?.reason && <p className="plain-note">{consoleMemoryAdvisory}</p>}
         {consoleProfile && consoleEngine?.reason && !active && <button className="btn" onClick={() => setEditing(consoleProfile)}>Edit configuration</button>}
         {consoleEngine?.engine === 'x64' && <button className="btn" onClick={() => setPage('Engines')}>Open x64 Linux launcher</button>}

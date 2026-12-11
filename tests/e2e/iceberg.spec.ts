@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-test('boots attached Iceberg to VGA', async ({ page }) => {
+test('boots Iceberg to VGA with the original saved settings', async ({ page }) => {
   const fixture = process.env.WEBCORE_ICEBERG_ISO
   test.skip(!fixture, 'Supply the Iceberg compatibility ISO using WEBCORE_ICEBERG_ISO')
   await page.goto('/')
@@ -7,12 +7,15 @@ test('boots attached Iceberg to VGA', async ({ page }) => {
   await page.getByLabel('Machine name').fill('Iceberg')
   await page.getByRole('dialog').locator('input[type=file]').setInputFiles(fixture!)
   await expect(page.getByLabel('Boot media').locator('option:checked')).toHaveText(/iceberg/i)
-  await page.getByRole('button', { name: 'Use suggested preset' }).click()
+  await page.getByLabel('Memory', { exact: true }).selectOption('32')
+  await page.getByLabel('Virtual hard disk').selectOption('64')
   await expect(page.getByLabel('Execution engine')).toHaveValue('auto')
-  await expect(page.getByLabel('Memory', { exact: true })).toHaveValue('64')
+  await expect(page.getByLabel('Boot order')).toHaveValue('auto')
   await page.getByRole('button', { name: 'Create profile' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
   await page.reload()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByText('Guest RAM · 64 MiB for this boot · 32 MiB saved in the profile')).toBeVisible()
   const display = page.getByLabel('Guest display')
   const canvas = display.locator('canvas')
   await expect(canvas).toBeVisible({ timeout: 12000 })
