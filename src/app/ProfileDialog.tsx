@@ -72,6 +72,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
           <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64" disabled={profile.engine !== 'x64'}>X64 (custom boot unavailable)</option>
         </select>
         <p>{engineCapabilities[analysis.engine].label} · {analysis.architecture} · {analysis.confidence}</p>
+        {analysis.advisory && <p className="plain-note">{analysis.advisory}</p>}
         {selectedIso?.detection && <p>{selectedIso.detection.evidence}</p>}
         {analysis.reason && <p className="plain-note">{draft.engine === 'x64' && !draft.isoId && !draft.diskMiB ? 'Start opens the prepared Linux launcher for Debian or Ubuntu.' : analysis.reason}</p>}
       </div>

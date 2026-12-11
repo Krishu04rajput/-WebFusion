@@ -20,13 +20,17 @@ export function analyzeEngine(preference: EnginePreference | undefined, media?: 
   const architecture = media?.detection?.architecture ?? legacyArchitecture[media?.architecture ?? 'Unknown']
   const confidence: Confidence = media?.detection?.confidence ?? (architecture === 'Unknown' ? 'Unknown' : 'Probable')
   const engine = preference === 'x86' || preference === 'x64' ? preference : architecture === 'x86-64' ? 'x64' : 'x86'
+  const biosTrial = engine === 'x86' && architecture === 'Unknown' && media?.type === 'BIOS El Torito'
   let reason: string | undefined
   if (architecture === 'ARM' || architecture === 'ARM64') reason = 'Unsupported CPU architecture. No ARM system engine is available.'
   else if (architecture === 'x86-64' && engine === 'x86') reason = 'Unsupported CPU architecture. Detected x86-64 firmware or guest evidence prevents a safe X86 boot.'
   else if (engine === 'x64') reason = unsupportedX64Boot
   else if (media && (media.type === 'UEFI El Torito' || media.type === 'Other El Torito')) reason = 'Unsupported boot firmware. X86 requires a default x86 BIOS boot entry.'
-  else if (preference === 'auto' && media && (architecture === 'Unknown' || architecture === 'Mixed')) reason = 'Guest architecture is ambiguous. Confirm it and select an engine in machine configuration.'
-  return { engine, architecture, confidence, reason }
+  else if (preference === 'auto' && media && (architecture === 'Mixed' || (architecture === 'Unknown' && !biosTrial))) reason = 'Guest architecture is ambiguous. Confirm it and select an engine in machine configuration.'
+  return {
+    engine, architecture, confidence, reason,
+    advisory: biosTrial ? 'The BIOS boot entry can be tried with X86. The guest architecture is unknown and boot compatibility is unverified.' : undefined,
+  }
 }
 
 export class EngineManager {

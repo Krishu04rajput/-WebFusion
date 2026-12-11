@@ -25,3 +25,27 @@ test('boots Iceberg to VGA with the original saved settings', async ({ page }) =
   })).toBe(true)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
 })
+
+test('Auto boots BIOS media that has no recognized checksum', async ({ page }) => {
+  const fixture = process.env.WEBCORE_ICEBERG_ISO
+  test.skip(!fixture, 'Supply the Iceberg compatibility ISO using WEBCORE_ICEBERG_ISO')
+  const { readFile } = await import('node:fs/promises')
+  const bytes = await readFile(fixture!)
+  // The ISO system area precedes all descriptors and is unused by this El Torito boot.
+  bytes[32767] ^= 1
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New machine' }).click()
+  await page.getByLabel('Machine name').fill('Generic BIOS guest')
+  await page.getByLabel('Operating system').selectOption('Other 32-bit x86')
+  await page.getByLabel('Memory', { exact: true }).selectOption('64')
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles({
+    name: 'generic.iso', mimeType: 'application/x-iso9660-image', buffer: bytes,
+  })
+  await expect(page.getByText(/guest architecture is unknown and boot compatibility is unverified/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use suggested preset' })).toHaveCount(0)
+  await expect(page.getByLabel('Execution engine')).toHaveValue('auto')
+  await page.getByRole('button', { name: 'Create profile' }).click()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByLabel('Guest display').locator('canvas')).toBeVisible({ timeout: 12000 })
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+})

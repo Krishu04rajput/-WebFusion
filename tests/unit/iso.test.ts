@@ -77,3 +77,33 @@ test('reads architecture from an EFI binary header and detects mixed media', asy
     detection: { architecture: 'Mixed', confidence: 'Probable' },
   })
 })
+
+test('detects a Linux guest from the kernel header in a BIOS ISO with an unrelated name', async () => {
+  const bytes = new Uint8Array(25 * 2048)
+  bytes.set(new Uint8Array(await image().arrayBuffer()))
+  const view = new DataView(bytes.buffer)
+  view.setUint32(16 * 2048 + 158, 22, true)
+  view.setUint32(16 * 2048 + 166, 2048, true)
+  const entry = (block: number, name: string, target: number, length: number) => {
+    const start = block * 2048
+    bytes[start] = 48
+    view.setUint32(start + 2, target, true)
+    view.setUint32(start + 10, length, true)
+    bytes[start + 32] = name.length
+    bytes.set(new TextEncoder().encode(name), start + 33)
+  }
+  entry(22, 'LIVE', 23, 2048)
+  entry(23, 'VMLINUZ;1', 24, 2048)
+  const kernel = 24 * 2048
+  view.setUint16(kernel + 0x1fe, 0xaa55, true)
+  view.setUint32(kernel + 0x202, 0x53726448, true)
+  view.setUint16(kernel + 0x206, 0x20c, true)
+  view.setUint16(kernel + 0x236, 1, true)
+  await expect(inspectBootCatalog(new File([bytes], 'unknown.iso'))).resolves.toMatchObject({
+    detection: { architecture: 'x86-64', confidence: 'Probable' },
+  })
+  view.setUint16(kernel + 0x236, 0, true)
+  await expect(inspectBootCatalog(new File([bytes], 'unknown.iso'))).resolves.toMatchObject({
+    detection: { architecture: 'x86', confidence: 'Probable' },
+  })
+})

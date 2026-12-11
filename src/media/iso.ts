@@ -69,6 +69,28 @@ async function efiArchitecture(file: Blob, primary: Uint8Array): Promise<NonNull
   return { architecture: machines.size > 1 ? 'Mixed' : [...machines][0], confidence: 'Probable', evidence: 'EFI PE machine header identifies bootloader architecture. Guest CPU requirements may differ.' }
 }
 
+async function linuxKernelArchitecture(file: Blob, image?: { offset: number; length: number }) {
+  if (!image || image.length < 0x238 || image.offset + image.length > file.size) return
+  const header = new DataView(await file.slice(image.offset, image.offset + 0x238).arrayBuffer())
+  if (header.getUint16(0x1fe, true) !== 0xaa55 || header.getUint32(0x202, true) !== 0x53726448 || header.getUint16(0x206, true) < 0x20c) return
+  return header.getUint16(0x236, true) & 1 ? 'x86-64' : 'x86'
+}
+
+async function linuxIsoArchitecture(file: Blob, root: number, length: number): Promise<Architecture | undefined> {
+  const architectures = new Set<Architecture>()
+  const locations = [{ offset: root, length }]
+  for (const name of ['BOOT', 'CASPER', 'LIVE', 'INSTALL.AMD', 'INSTALL.386']) {
+    const folder = await directory(file, root, length, name)
+    if (folder) locations.push(folder)
+  }
+  for (const location of locations) {
+    const kernel = await directory(file, location.offset, location.length, 'VMLINUZ')
+    const architecture = await linuxKernelArchitecture(file, kernel)
+    if (architecture) architectures.add(architecture)
+  }
+  return architectures.size > 1 ? 'Mixed' : [...architectures][0]
+}
+
 export async function inspectBootCatalog(file: Blob & { name: string }) {
   if (!/\.iso$/i.test(file.name)) invalid('Select an .iso image.')
   if (file.size < 19 * sector || file.size % sector !== 0) invalid('The file is truncated or has invalid ISO sector alignment.')
@@ -124,23 +146,18 @@ export async function inspectBootCatalog(file: Blob & { name: string }) {
   const volume = ascii.decode(primary.subarray(40, 72)).trim()
   const androidVersion = /^Android-x86 (4\.4|5\.1|6\.0|7\.1|8\.1|9\.0)(?:\b|$)/i.exec(volume)?.[1]
   let androidArchitecture: Architecture | undefined
+  const root = descriptor.getUint32(158, true) * sector
+  const length = descriptor.getUint32(166, true)
   if (androidVersion && bios) {
-    const root = descriptor.getUint32(158, true) * sector
-    const length = descriptor.getUint32(166, true)
-    const kernel = await directory(file, root, length, 'KERNEL')
     const system = await directory(file, root, length, 'SYSTEM.SFS') ?? await directory(file, root, length, 'SYSTEM.IMG')
-    if (system && kernel && kernel.length >= 0x238 && kernel.offset + kernel.length <= file.size) {
-      const header = new DataView(await file.slice(kernel.offset, kernel.offset + 0x238).arrayBuffer())
-      if (header.getUint32(0x202, true) === 0x53726448 && header.getUint16(0x206, true) >= 0x20c) {
-        androidArchitecture = header.getUint16(0x236, true) & 1 ? 'x86-64' : 'x86'
-      }
-    }
+    if (system) androidArchitecture = await linuxKernelArchitecture(file, await directory(file, root, length, 'KERNEL'))
   }
+  const kernelArchitecture = androidArchitecture ?? (bios && root ? await linuxIsoArchitecture(file, root, length) : undefined)
   return {
     type,
     bios,
     androidVersion: androidArchitecture ? androidVersion : undefined,
-    detection: androidArchitecture ? { architecture: androidArchitecture, confidence: 'Probable', evidence: 'Android-x86 volume and Linux kernel boot protocol flags.' } as const : efi ? await efiArchitecture(file, primary) : { architecture: 'Unknown', confidence: 'Unknown', evidence: 'BIOS boot metadata does not identify guest bitness.' } as const,
+    detection: kernelArchitecture ? { architecture: kernelArchitecture, confidence: 'Probable', evidence: 'Linux kernel boot protocol flags from the ISO filesystem.' } as const : efi ? await efiArchitecture(file, primary) : { architecture: 'Unknown', confidence: 'Unknown', evidence: 'BIOS boot metadata does not identify guest bitness.' } as const,
     compatibility: (bios ? 'EXPERIMENTAL' : 'UNSUPPORTED') as IsoCompatibility,
   }
 }

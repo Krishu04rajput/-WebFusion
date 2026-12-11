@@ -5,7 +5,9 @@ import { validateProfile } from '../../src/core/profiles'
 test('resolves recognized x86 media and retains the legacy BIOS policy', () => {
   expect(analyzeEngine('auto', { type: 'BIOS El Torito', architecture: 'x86' })).toMatchObject({ engine: 'x86', reason: undefined })
   const unknown = { type: 'BIOS El Torito' } as const
-  expect(analyzeEngine('auto', unknown).reason).toContain('ambiguous')
+  expect(analyzeEngine('auto', unknown)).toMatchObject({ engine: 'x86', reason: undefined, advisory: expect.stringContaining('unverified') })
+  expect(analyzeEngine('auto', { type: 'Hybrid El Torito' }).reason).toContain('ambiguous')
+  expect(analyzeEngine('auto', { ...unknown, detection: { architecture: 'Mixed', confidence: 'Probable', evidence: 'multiple binaries' } }).reason).toContain('ambiguous')
   expect(analyzeEngine('x86', unknown).reason).toBeUndefined()
   expect(analyzeEngine(undefined, unknown).reason).toBeUndefined()
 })

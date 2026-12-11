@@ -178,7 +178,7 @@ export function Workspace() {
       const iso = knownMedia
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
       const file = new File([stored.file], iso.name)
-      const catalog = !iso.detection && iso.architecture !== 'x86' ? await inspectBootCatalog(file) : undefined
+      const catalog = (!iso.detection || iso.detection.architecture === 'Unknown') && iso.architecture !== 'x86' ? await inspectBootCatalog(file) : undefined
       const inspected = catalog ? { ...iso, ...catalog } : iso
       const analysis = analyzeEngine(profile.engine, inspected)
       if (analysis.reason) throw new Error(analysis.reason)
