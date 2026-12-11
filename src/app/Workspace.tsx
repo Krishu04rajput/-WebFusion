@@ -4,7 +4,7 @@ import { X64Lab } from './X64Lab'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { diagnose } from '../core/diagnostics'
 import { Machine } from '../core/machine'
-import { bootOrderLabels, networkAdapters, type Profile } from '../core/profiles'
+import { bootOrderLabels, guestRequirements, networkAdapters, type Profile } from '../core/profiles'
 import { guestAddress, netmask, peerAddress } from '../emulator/isolated-network'
 import { osCompatibility } from '../engines/os-compatibility'
 import { analyzeEngine, engineCapabilities, EngineManager } from '../engines/registry'
@@ -176,6 +176,9 @@ export function Workspace() {
       const inspected = catalog ? { ...iso, ...catalog } : iso
       const analysis = analyzeEngine(profile.engine, inspected)
       if (analysis.reason) throw new Error(analysis.reason)
+      if (iso.guest && profile.ram < guestRequirements[iso.guest].minimumRam) {
+        throw new Error(`Insufficient RAM for ${iso.guest}. Set at least ${guestRequirements[iso.guest].minimumRam} MiB or apply its suggested preset in machine configuration.`)
+      }
       const disk = await library.openDisk(profile)
       if (iso.guest === 'Tiny Core Linux 11.0' && !disk && profile.bootOrder !== 'cdrom') {
         return { liveDisk: await stored.file.arrayBuffer(), engineId: analysis.engine }

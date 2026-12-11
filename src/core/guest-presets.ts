@@ -1,4 +1,10 @@
 export const liveGuestPresets = {
+  'Project Iceberg N 0.11.4': {
+    ram: 64,
+    size: 352256,
+    sha256: 'b2f0dd08bb9bb0767386ad42086f59f5877bca54b090a66abf97f7404144046e',
+    status: 'Verified in Chromium',
+  },
   'Tiny Core Linux 11.0': {
     ram: 256,
     size: 19922944,

@@ -23,6 +23,7 @@ export const bootOrderLabels = {
 export type BootOrder = keyof typeof bootOrderLabels
 
 export const guestRequirements = {
+  'Project Iceberg N 0.11.4': { minimumRam: 64, ram: liveGuestPresets['Project Iceberg N 0.11.4'].ram, minimumDisk: 0, disk: 64, capability: 'BIOS, VESA VGA and PS/2' },
   FreeDOS: { minimumRam: 4, ram: 32, minimumDisk: 0, disk: 64, capability: 'BIOS, IDE and VGA' },
   'Tiny Core Linux 11.0': { minimumRam: 128, ram: 256, minimumDisk: 0, disk: 0, capability: 'BIOS, hybrid live image and VGA' },
   'Android-x86 4.4': { minimumRam: 256, ram: 512, minimumDisk: 0, disk: 0, capability: 'BIOS and VESA graphics' },
@@ -36,6 +37,7 @@ export const guestRequirements = {
 } as const
 
 export const guestCompatibility = {
+  'Project Iceberg N 0.11.4': 'Setup screen verified in Chromium for the exact BIOS ISO.',
   FreeDOS: 'FreeDOS 1.4 BIOS boot and disk installation verified in Chromium.',
   'Tiny Core Linux 11.0': `${liveGuestPresets['Tiny Core Linux 11.0'].status} · 32-bit live image`,
   'Android-x86 4.4': `${liveGuestPresets['Android-x86 4.4'].status} · 32-bit live CD`,

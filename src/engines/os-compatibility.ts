@@ -18,6 +18,7 @@ interface GuestCompatibility {
 }
 
 const x86Guests = [
+  { profile: 'Project Iceberg N 0.11.4', version: '0.11.4', cpu: 'IA-32', graphics: 'VESA', status: 'VERIFIED' },
   { profile: 'FreeDOS', version: '1.4', cpu: 'IA-32', graphics: 'VGA', status: 'VERIFIED' },
   { profile: 'Tiny Core Linux 11.0', version: '11.0', cpu: '32-bit x86 hybrid live build', graphics: 'VGA', status: 'EXPERIMENTAL' },
   { profile: 'Android-x86 4.4', version: '4.4-r1', cpu: '32-bit x86 non-SSE3 build', graphics: 'VESA', status: 'EXPERIMENTAL' },

@@ -30,7 +30,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
   const x86Settings = analysis.engine === 'x86' && !['ARM', 'ARM64'].includes(analysis.architecture)
   const applyPreset = (guest: Profile['os']) => setDraft(current => ({
     ...current, os: guest, ram: Math.min(guestRequirements[guest].ram, ramBudget),
-    diskMiB: current.diskMiB ?? (guest.startsWith('Android-x86') && guest !== 'Android-x86 4.4' ? 8192 : undefined),
+    diskMiB: current.diskMiB ?? (guest === 'Project Iceberg N 0.11.4' ? guestRequirements[guest].disk : undefined) ?? (guest.startsWith('Android-x86') && guest !== 'Android-x86 4.4' ? 8192 : undefined),
     bootOrder: guest === 'Tiny Core Linux 11.0' && !current.diskMiB ? 'auto' : 'cdrom', network: 'off',
     ...(guest.startsWith('Android-x86') ? { engine: 'x86' as const, firmware: 'BIOS' as const } : {}),
   }))

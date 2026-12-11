@@ -1,6 +1,7 @@
 import { validDiskSize, validateProfile, type Profile } from '../core/profiles'
 import { validateRawDisk, requireStorageSpace } from './disk-image'
 import { machineArchive, readMachineArchive } from './machine-backup'
+import { recognizeStoredIso } from '../media/inspect-iso'
 import { importIso } from '../media/import'
 import { SparseDisk } from './sparse-disk'
 import type { IsoImage, IsoMetadata } from '../media/iso'
@@ -103,7 +104,7 @@ export class Library {
   }
 
   profiles() { return this.read<Profile[]>('profiles') }
-  media() { return this.read<IsoMetadata[]>('media') }
+  async media() { return (await this.read<IsoMetadata[]>('media')).map(recognizeStoredIso) }
   file(id: string) { return this.read<{ id: string; file: Blob } | undefined>('files', id) }
 
   saveProfile(profile: Profile) {
