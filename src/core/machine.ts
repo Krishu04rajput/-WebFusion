@@ -34,17 +34,20 @@ export class Machine {
     for (const listener of this.listeners) listener()
   }
 
-  start(profile: Profile, load: () => Promise<BootMedia>, display: HTMLElement) {
+  start(profile: Profile, load: () => Promise<BootMedia>, display: HTMLElement, preflight?: () => void) {
     if (this.starting || this.guest || this.busy) throw new Error('Stop the current guest before starting another.')
     const abort = this.abort = new AbortController()
     const identity = { id: profile.id, ram: profile.ram }
-    this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
+    this.update({ ...identity, phase: 'Starting', detail: 'Checking machine compatibility' })
     const startup = async () => {
       try {
+        abort.signal.throwIfAborted()
+        preflight?.()
         const budget = browserRamBudget()
         if (profile.ram > budget) throw new Error(`Insufficient RAM budget. This browser session allows ${budget} MiB of guest RAM. Edit the machine memory and retry.`)
         this.releaseRuntimeSlot = await claimRuntimeSlot()
         abort.signal.throwIfAborted()
+        this.update({ ...identity, phase: 'Starting', detail: 'Reading local boot media' })
         const devices = await load()
         if (!devices.media && !devices.liveDisk && !devices.disk) throw new Error('Missing boot device.')
         const requirements = guestRequirements[profile.os]

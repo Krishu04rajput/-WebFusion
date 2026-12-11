@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from webcore import export_archive, import_archive, qemu_arguments
+from webcore import configured_architecture, export_archive, import_archive, qemu_arguments
 
 
 class DesktopTests(unittest.TestCase):
@@ -30,6 +30,25 @@ class DesktopTests(unittest.TestCase):
             self.assertIn("file=disk.img,format=raw,if=ide", args)
             self.assertIn("none", args)
             self.assertIn("order=dc", args)
+
+    def test_import_preserves_x64_profile_for_native_qemu(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "x64.webcore"
+            profile = {"name": "Native x64", "engine": "x64", "firmware": "BIOS", "ram": 2047, "diskMiB": 512}
+            manifest = json.dumps({"version": 1, "profile": profile, "diskBytes": 0, "isoBytes": 0}).encode()
+            archive.write_bytes(struct.pack(">II", 0x5743424B, len(manifest)) + manifest)
+            machine = root / "machine"
+            import_archive(archive, machine)
+            saved = json.loads((machine / "profile.json").read_text())
+            self.assertEqual(saved, profile)
+            with patch("webcore.shutil.which", return_value="/usr/bin/qemu-system-x86_64") as which:
+                args = qemu_arguments(machine, configured_architecture(saved), saved["ram"], 1, "software", False)
+            which.assert_called_once_with("qemu-system-x86_64")
+            self.assertIn("2047", args)
+            self.assertEqual((machine / "disk.img").stat().st_size, 512 * 1048576)
+            with self.assertRaisesRegex(ValueError, "BIOS x86 profile"):
+                export_archive(machine, root / "browser.webcore")
 
     def test_export_without_iso_is_bootable_from_disk_and_never_replaces_backup(self):
         with tempfile.TemporaryDirectory() as temporary:

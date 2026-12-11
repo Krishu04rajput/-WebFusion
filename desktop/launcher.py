@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from webcore import export_archive, import_archive, qemu_arguments
+from webcore import configured_architecture, configured_cd_first, export_archive, import_archive, qemu_arguments
 
 
 class Launcher:
@@ -51,8 +51,9 @@ class Launcher:
         config = directory / "profile.json"
         if config.is_file():
             profile = json.loads(config.read_text(encoding="utf-8"))
+            self.architecture.set(configured_architecture(profile))
             self.memory.set(str(max(16, profile.get("ram", 512))))
-            self.boot.set("CD-ROM" if profile.get("bootOrder") == "cdrom" else "Disk")
+            self.boot.set("CD-ROM" if configured_cd_first(directory, profile) else "Disk")
 
     def browse(self):
         selection = filedialog.askdirectory(title="Choose a WEBCORE machine directory")

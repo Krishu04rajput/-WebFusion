@@ -71,6 +71,20 @@ export function Workspace() {
   const consoleProfile = profiles.find(profile => profile.id === consoleId)
   const consoleEngine = consoleProfile && analyzeEngine(consoleProfile.engine, media.find(iso => iso.id === consoleProfile.isoId))
   const consoleMemoryAdvisory = consoleProfile && memoryAdvisory(deviceResources().memoryGiB, consoleProfile.ram, consoleProfile.diskMiB)
+  const diagnostics = consoleProfile && {
+    activity: session.activity,
+    diagnostic: diagnose(session.detail),
+    configuration: {
+      engine: consoleEngine?.engine,
+      enginePreference: consoleProfile.engine ?? 'legacy',
+      architecture: consoleEngine?.architecture,
+      confidence: consoleEngine?.confidence,
+      ramMiB: consoleProfile.ram,
+      diskMiB: consoleProfile.diskMiB ?? 0,
+      bootOrder: consoleProfile.bootOrder ?? 'auto',
+    },
+    browser: support,
+  }
   const visibleGuest = consoleId === session.id && (session.phase === 'Running' || session.phase === 'Paused')
 
   const report = (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem))
@@ -149,14 +163,13 @@ export function Workspace() {
     openConsole(profile.id)
     setScale(1)
     setAudioEnabled(false)
+    const knownMedia = media.find(item => item.id === profile.isoId)
     perform(() => machine.start(profile, async () => {
       if (!profile.isoId) {
-        const analysis = analyzeEngine(profile.engine)
-        if (analysis.reason) throw new Error(analysis.reason)
-        return { disk: await library.openDisk(profile), engineId: analysis.engine }
+        return { disk: await library.openDisk(profile), engineId: 'x86' }
       }
       const stored = await library.file(profile.isoId)
-      const iso = media.find(item => item.id === profile.isoId)
+      const iso = knownMedia
       if (!stored || !iso || stored.file.size !== iso.size) throw new Error('The attached ISO is missing or incomplete. Import the media again.')
       const file = new File([stored.file], iso.name)
       const catalog = !iso.detection && iso.architecture !== 'x86' ? await inspectBootCatalog(file) : undefined
@@ -168,7 +181,10 @@ export function Workspace() {
         return { liveDisk: await stored.file.arrayBuffer(), engineId: analysis.engine }
       }
       return { media: file, disk, engineId: analysis.engine }
-    }, display.current!))
+    }, display.current!, () => {
+      const analysis = analyzeEngine(profile.engine, knownMedia?.detection ? knownMedia : undefined)
+      if (analysis.reason) throw new Error(analysis.reason)
+    }))
   }
 
   const machineControls = (profile: Profile, compact = false) => {
@@ -342,7 +358,8 @@ export function Workspace() {
         {consoleProfile && consoleEngine && <p className="plain-note">{engineCapabilities[consoleEngine.engine].label}{!consoleEngine.reason && ` · ${consoleProfile.firmware ?? 'BIOS'}`}{consoleEngine.reason && ` · ${consoleEngine.reason}`}</p>}
         {consoleProfile && !consoleEngine?.reason && <p className="plain-note">Network card · {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} · {consoleProfile.network === 'isolated' ? 'Isolated test link configured' : 'Link off'}</p>}
         {!consoleEngine?.reason && consoleProfile?.network === 'isolated' && <p className="plain-note">Isolated {networkAdapters[consoleProfile.networkAdapter ?? 'ne2k']} link · guest {guestAddress} · mask {netmask} · ping peer {peerAddress}. Leave gateway and DNS blank.</p>}
-        {consoleMemoryAdvisory && <p className="plain-note">{consoleMemoryAdvisory}</p>}
+        {consoleMemoryAdvisory && !consoleEngine?.reason && <p className="plain-note">{consoleMemoryAdvisory}</p>}
+        {consoleProfile && consoleEngine?.reason && !active && <button className="btn" onClick={() => setEditing(consoleProfile)}>Edit configuration</button>}
         {consoleEngine?.engine === 'x64' && <button className="btn" onClick={() => setPage('Engines')}>Open x64 Linux launcher</button>}
         <div className="setting-row console-toolbar">
           <div role="status"><strong>{consoleProfile ? phase(consoleProfile) : 'Stopped'}</strong><small>{consoleId === session.id ? session.detail : 'Start the machine to view guest output.'}</small></div>
@@ -393,16 +410,10 @@ export function Workspace() {
           })()}
           <button className="btn" onClick={() => perform(async () => {
             if (!navigator.clipboard) throw new Error('Clipboard access is unavailable. Use Export diagnostics.')
-            await navigator.clipboard.writeText(JSON.stringify({
-              activity: session.activity, diagnostic: diagnose(session.detail),
-              configuration: { engine: consoleEngine?.engine, ramMiB: consoleProfile.ram, diskMiB: consoleProfile.diskMiB, bootOrder: consoleProfile.bootOrder },
-              browser: support,
-            }, null, 2))
+            await navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2))
             setNotice('Diagnostics copied.')
           })}>Copy diagnostics</button>
-          <button className="btn" onClick={() => downloadDisk(new Blob([JSON.stringify({
-            activity: session.activity, diagnostic: diagnose(session.detail),
-          }, null, 2)], { type: 'application/json' }), 'webcore-runtime', 'json')}>Export diagnostics</button>
+          <button className="btn" onClick={() => downloadDisk(new Blob([JSON.stringify(diagnostics, null, 2)], { type: 'application/json' }), 'webcore-runtime', 'json')}>Export diagnostics</button>
           <ol>
             {session.activity.map((entry, index) => (
               <li key={index}><time dateTime={new Date(entry.time).toISOString()}>{new Date(entry.time).toLocaleTimeString()}</time> · {entry.phase} · {entry.detail}</li>

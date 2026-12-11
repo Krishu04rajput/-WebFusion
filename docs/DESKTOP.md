@@ -7,6 +7,8 @@ python desktop/webcore.py import Machine.webcore ./imported-machine
 python desktop/webcore.py start ./imported-machine
 ```
 
+The current source accepts saved BIOS x64 web profiles for native QEMU and selects the x64 executable on import. Use **Export machine** in WEBCORE Web to transfer an existing profile and its media. This launcher uses legacy BIOS. UEFI-only media requires a native VM configured with UEFI. Return archives for WEBCORE Web remain limited to BIOS x86 profiles.
+
 You can also create a directory containing a raw `disk.img` or an `install.iso`, then start it with `--architecture x64 --boot cd`. Use `--boot disk` after installation. Imported snapshots can first be restored as a new browser machine and exported as a v1 archive.
 
 The launcher validates lengths, uses fixed output names, creates a new directory and streams disk bytes in bounded chunks. Zero blocks can become holes on supported filesystems. The guest has no network adapter or host-directory mounts. Close the QEMU window after a guest shutdown. iOS uses Safari’s Add to Home Screen.

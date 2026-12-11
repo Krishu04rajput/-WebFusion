@@ -41,7 +41,10 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    try { await onSave(validateProfile(draft)) }
+    try {
+      if (!existing && analysis.reason && analysis.engine === 'x64') throw new Error(analysis.reason)
+      await onSave(validateProfile(draft))
+    }
     catch (error) { setError(error instanceof Error ? error.message : String(error)) }
   }
 
@@ -66,7 +69,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
         <label htmlFor="execution-engine">Execution engine</label>
         <select id="execution-engine" value={draft.engine ?? 'legacy'} onChange={event => setDraft({ ...draft, engine: event.target.value as EnginePreference })}>
           <option value="legacy" disabled>Auto (existing BIOS policy)</option>
-          <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64">X64 (prepared Linux only)</option>
+          <option value="auto">AUTO</option><option value="x86">X86 ENGINE</option><option value="x64" disabled={profile.engine !== 'x64'}>X64 (custom boot unavailable)</option>
         </select>
         <p>{engineCapabilities[analysis.engine].label} · {analysis.architecture} · {analysis.confidence}</p>
         {selectedIso?.detection && <p>{selectedIso.detection.evidence}</p>}
@@ -146,7 +149,7 @@ export function ProfileDialog({ profile, existing, media, disabled, onImport, on
           setError(error instanceof Error ? error.message : String(error))
         }
       }} />
-      {advisory && <p className="plain-note">{advisory}</p>}
+      {x86Settings && advisory && <p className="plain-note">{advisory}</p>}
       <button className="btn" type="button" disabled={disabled} onClick={() => picker.current?.click()}>Browse ISO</button>
       {error && <p className="error" role="alert">{error}</p>}
       <p>Review · {draft.os} · {engineCapabilities[analysis.engine].label}{x86Settings ? ` · BIOS · ${draft.ram} MiB RAM · ${draft.diskMiB ?? 0} MiB disk` : ' · System boot unavailable'}</p>

@@ -54,8 +54,8 @@ def import_archive(archive, destination):
             raise ValueError("Disk capacity does not match archive.")
         if 8 + length + disk + iso != os.fstat(source.fileno()).st_size:
             raise ValueError("Archive lengths do not match the payload.")
-        if config.get("engine") == "x64" or config.get("firmware", "BIOS") != "BIOS":
-            raise ValueError("The desktop archive importer currently accepts BIOS x86 profiles.")
+        if config.get("engine") not in (None, "auto", "x86", "x64") or config.get("firmware", "BIOS") != "BIOS":
+            raise ValueError("The desktop archive importer accepts BIOS x86 and x64 profiles.")
         if type(config.get("ram")) is not int or not 1 <= config["ram"] <= 2047:
             raise ValueError("Invalid browser guest memory allocation.")
         with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
@@ -142,6 +142,15 @@ def export_archive(machine, destination, include_iso=False):
         os.link(backup, destination)
 
 
+def configured_architecture(profile):
+    return "x64" if profile.get("engine") == "x64" else "x86"
+
+
+def configured_cd_first(machine, profile):
+    order = profile.get("bootOrder", "auto")
+    return order == "cdrom" or (order == "auto" and (machine / "install.iso").is_file())
+
+
 def qemu_arguments(machine, architecture, memory, cpus, accelerator, cd_first):
     if not 16 <= memory <= 32768 or not 1 <= cpus <= 16:
         raise ValueError("Choose 16–32768 MiB of guest RAM and 1–16 virtual CPUs.")
@@ -183,7 +192,7 @@ def main():
     save.add_argument("--include-iso", action="store_true")
     start = commands.add_parser("start")
     start.add_argument("machine", type=Path)
-    start.add_argument("--architecture", choices=["x86", "x64"], default="x86")
+    start.add_argument("--architecture", choices=["x86", "x64"])
     start.add_argument("--ram", type=int)
     start.add_argument("--cpus", type=int, default=1)
     start.add_argument("--accelerator", choices=["auto", "software"], default="auto")
@@ -200,8 +209,9 @@ def main():
         config = options.machine / "profile.json"
         profile = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
         memory = options.ram if options.ram is not None else max(16, profile.get("ram", 512))
-        cd_first = options.boot == "cd" if options.boot else profile.get("bootOrder") == "cdrom"
-        args = qemu_arguments(options.machine, options.architecture, memory, options.cpus, options.accelerator, cd_first)
+        cd_first = options.boot == "cd" if options.boot else configured_cd_first(options.machine, profile)
+        architecture = options.architecture or configured_architecture(profile)
+        args = qemu_arguments(options.machine, architecture, memory, options.cpus, options.accelerator, cd_first)
         if options.headless:
             args += ["-display", "none", "-serial", "stdio"]
         return subprocess.run(args, cwd=options.machine, check=False).returncode

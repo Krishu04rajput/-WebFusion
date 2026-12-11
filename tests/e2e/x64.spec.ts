@@ -24,19 +24,43 @@ test('executes 64-bit guest instructions above 4 GiB in browser Wasm', async ({ 
   expect(result).toBe(String(0x11223344))
 })
 
-test('retains the engine preference and blocks unavailable X64 system boot', async ({ page }) => {
+test('explains an existing x64 profile before checking RAM and offers a recovery path', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { value: 1 }))
   await page.goto('/')
   await page.getByRole('button', { name: 'New machine' }).click()
   await page.getByLabel('Machine name').fill('X64 configuration')
+  await expect(page.getByLabel('Execution engine').locator('option[value=x64]')).toBeDisabled()
   await page.getByLabel('Virtual hard disk').selectOption('512')
-  await page.getByLabel('Execution engine').selectOption('x64')
-  await expect(page.getByLabel('Memory', { exact: true })).toHaveCount(0)
-  await expect(page.getByText('Custom x64 ISO and disk boot are unsupported.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Create profile' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('webcore')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('profiles', 'readwrite')
+        const profiles = tx.objectStore('profiles')
+        const request = profiles.getAll()
+        request.onsuccess = () => profiles.put({ ...request.result[0], engine: 'x64', ram: 2047 })
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+      })
+    } finally { db.close() }
+  })
   await page.reload()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page.getByLabel('Machine console').getByRole('status')).toContainText('Custom x64 ISO and disk boot are unsupported')
   await expect(page.getByLabel('Guest display')).toBeHidden()
+  await page.getByText('Runtime activity', { exact: true }).click()
+  await expect(page.getByText('x64 system boot unavailable', { exact: true })).toBeVisible()
+  await expect(page.getByText('Import a complete copy', { exact: false })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit configuration' }).click()
+  await page.getByLabel('Execution engine').selectOption('x86')
+  await expect(page.getByLabel('Virtual hard disk')).toHaveValue('512')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.getByRole('button', { name: 'Open x64 Linux launcher' }).click()
   await expect(page.getByRole('button', { name: 'Boot Debian x64' })).toBeVisible()
 })

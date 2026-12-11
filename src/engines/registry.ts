@@ -1,3 +1,4 @@
+import { unsupportedX64Boot } from '../core/diagnostics'
 import type { Engine } from '../emulator/engine'
 import type { IsoMetadata } from '../media/iso'
 import { maximumRamMiB } from '../core/profiles'
@@ -21,8 +22,8 @@ export function analyzeEngine(preference: EnginePreference | undefined, media?: 
   const engine = preference === 'x86' || preference === 'x64' ? preference : architecture === 'x86-64' ? 'x64' : 'x86'
   let reason: string | undefined
   if (architecture === 'ARM' || architecture === 'ARM64') reason = 'Unsupported CPU architecture. No ARM system engine is available.'
-  else if (architecture === 'x86-64' && engine === 'x86') reason = 'Unsupported CPU architecture. Detected x86-64 firmware or guest evidence requires the X64 engine.'
-  else if (engine === 'x64') reason = 'Custom x64 ISO and disk boot are unsupported. Open Engines to run a prepared Debian or Ubuntu guest.'
+  else if (architecture === 'x86-64' && engine === 'x86') reason = 'Unsupported CPU architecture. Detected x86-64 firmware or guest evidence prevents a safe X86 boot.'
+  else if (engine === 'x64') reason = unsupportedX64Boot
   else if (media && (media.type === 'UEFI El Torito' || media.type === 'Other El Torito')) reason = 'Unsupported boot firmware. X86 requires a default x86 BIOS boot entry.'
   else if (preference === 'auto' && media && (architecture === 'Unknown' || architecture === 'Mixed')) reason = 'Guest architecture is ambiguous. Confirm it and select an engine in machine configuration.'
   return { engine, architecture, confidence, reason }
